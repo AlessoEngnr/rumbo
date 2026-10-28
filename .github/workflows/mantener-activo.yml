@@ -1,0 +1,14 @@
+name: Mantener activo Supabase
+
+on:
+  schedule:
+    - cron: '0 13 * * *'   # todos los dias a las 8:00 a. m. (hora de Peru)
+  workflow_dispatch:        # permite ejecutarlo a mano desde GitHub
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Visitar /api/health
+        run: |
+          curl --fail --silent --show-error --retry 5 --retry-delay 20 --retry-all-errors https://rumbo-production-0b48.up.railway.app/api/health
