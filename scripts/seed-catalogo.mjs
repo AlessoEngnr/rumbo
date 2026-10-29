@@ -6,23 +6,25 @@
 //   node --env-file=.env.local scripts/seed-catalogo.mjs             → procesa y carga a Supabase
 //
 // Entradas:
-//   data/sunedu/licenciamiento.csv          (SUNEDU · Licenciamiento Institucional)
-//   data/sunedu/programas.csv               (SUNEDU · Programas de Universidades)
-//   data/catalogo/clasificacion_manual.csv  (correcciones del equipo; opcional)
+//   data/sunedu/licenciamiento.csv   (SUNEDU · Licenciamiento Institucional)
+//   data/sunedu/programas.csv        (SUNEDU · Programas de Universidades)
+//   data/catalogo/revisado/*.csv     (carrera, institucion, oferta completados por el equipo; opcional)
 // Salida:
-//   data/catalogo/revision_clasificacion.csv (para revisar en Google Sheets)
+//   data/catalogo/revisar/carrera.csv, institucion.csv, oferta.csv
+//   → se completan en Google Sheets y se guardan con el mismo nombre en data/catalogo/revisado/
 //
 // Se puede volver a ejecutar cuando SUNEDU publique un corte nuevo: hace upsert.
 // =====================================================================
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 
 const DRY_RUN = process.argv.includes('--dry-run');
 const RUTA = {
   lic: 'data/sunedu/licenciamiento.csv',
   prog: 'data/sunedu/programas.csv',
-  manual: 'data/catalogo/clasificacion_manual.csv',
-  revision: 'data/catalogo/revision_clasificacion.csv',
+  revisar: 'data/catalogo/revisar',
+  revisado: 'data/catalogo/revisado',
 };
+const URL_OK = /^https?:\/\/\S+\.\S+/i;
 
 // ---------- utilidades ----------
 const leerSunedu = (ruta) => {
@@ -99,7 +101,7 @@ function clasificar(clave, cine) {
 const duracion = (k) => (/^MEDICINA HUMANA/.test(sinTildes(k)) ? 7 : 5);
 
 // ---------- construir catálogo ----------
-export function construirCatalogo({ lic, prog, manual = [] }) {
+export function construirCatalogo({ lic, prog, revCarrera = [], revInstitucion = [], revOferta = [] }) {
   const instituciones = new Map();
   for (const r of lic) {
     instituciones.set(r.CODIGO_ENTIDAD, {
@@ -111,7 +113,7 @@ export function construirCatalogo({ lic, prog, manual = [] }) {
       licencia_fin: fecha(r.FECHA_FIN_LICENCIAMIENTO),
       departamento: r.DEPARTAMENTO, provincia: r.PROVINCIA, distrito: r.DISTRITO, ubigeo: r.UBIGEO,
       latitud: num(r.LATITUD), longitud: num(r.LONGITUD),
-      fecha_corte: fecha(r.FECHA_CORTE),
+      web: null, fecha_corte: fecha(r.FECHA_CORTE),
     });
   }
 
@@ -130,7 +132,7 @@ export function construirCatalogo({ lic, prog, manual = [] }) {
         estado_licencia: r.ESTADO_LICENCIAMIENTO, licenciada: r.ESTADO_LICENCIAMIENTO === 'LICENCIA OTORGADA',
         licencia_fin: fecha(r.FECHA_FIN_LICENCIAMIENTO), departamento: r.DEPARTAMENTO_LOCAL,
         provincia: r.PROVINCIA_LOCAL, distrito: r.DISTRITO_LOCAL, ubigeo: null, latitud: null, longitud: null,
-        fecha_corte: fecha(r.FECHA_CORTE),
+        web: null, fecha_corte: fecha(r.FECHA_CORTE),
       });
     }
     if (!carreras.has(p.clave)) {
@@ -149,23 +151,36 @@ export function construirCatalogo({ lic, prog, manual = [] }) {
         codigo_filial: r.CODIGO_FILIAL, nombre_filial: r.NOMBRE_FILIAL, codigo_local: r.CODIGO_LOCAL,
         departamento: r.DEPARTAMENTO_LOCAL, provincia: r.PROVINCIA_LOCAL, distrito: r.DISTRITO_LOCAL,
         latitud: num(r.LATITUD_UBICACION), longitud: num(r.LONGITUD_UBICACION),
-        modalidad: p.modalidad, horario: p.horario || 'regular', fecha_corte: fecha(r.FECHA_CORTE),
+        modalidad: p.modalidad, horario: p.horario || 'regular', enlace_oficial: null, fecha_corte: fecha(r.FECHA_CORTE),
       });
     }
   }
 
-  // Correcciones manuales del equipo (gana sobre todo lo automático)
+  // Correcciones del equipo (archivos de data/catalogo/revisado/); ganan sobre lo automático
   const FAM = new Set(['ing', 'sal', 'neg', 'der', 'edu', 'art', 'soc', 'nat']);
-  let aplicadas = 0;
-  for (const m of manual) {
-    const c = carreras.get((m.nombre_sunedu || '').trim());
+  const t = (v) => (v || '').trim();
+  const cambios = { familia: 0, duracion: 0, enlace_ponte: 0, siglas: 0, web: 0, enlace_oficial: 0 };
+  for (const m of revCarrera) {
+    const c = carreras.get(t(m.nombre_sunedu));
     if (!c) continue;
-    const fam = (m.familia_final || '').trim().toLowerCase();
-    if (FAM.has(fam)) { c.familia_id = fam; c.familia_fuente = 'manual'; aplicadas++; }
-    if ((m.enlace_ponte || '').trim()) c.enlace_ponte = m.enlace_ponte.trim();
-    if (+m.duracion_anios >= 1 && +m.duracion_anios <= 8) c.duracion_anios = +m.duracion_anios;
+    const fam = t(m.familia_id).toLowerCase();
+    if (FAM.has(fam) && fam !== c.familia_id) { c.familia_id = fam; c.familia_fuente = 'manual'; cambios.familia++; }
+    const d = +t(m.duracion_anios);
+    if (d >= 1 && d <= 8 && d !== c.duracion_anios) { c.duracion_anios = d; cambios.duracion++; }
+    if (URL_OK.test(t(m.enlace_ponte))) { c.enlace_ponte = t(m.enlace_ponte); cambios.enlace_ponte++; }
   }
-  return { instituciones: [...instituciones.values()], carreras: [...carreras.values()], ofertas: [...ofertas.values()], excluidas, aplicadas };
+  for (const w of revInstitucion) {
+    const i = instituciones.get(t(w.codigo).padStart(3, '0'));
+    if (!i) continue;
+    if (t(w.siglas)) { i.siglas = t(w.siglas); cambios.siglas++; }
+    if (URL_OK.test(t(w.web))) { i.web = t(w.web); cambios.web++; }
+  }
+  for (const e of revOferta) {
+    const k = [t(e.institucion_codigo).padStart(3, '0'), t(e.carrera_sunedu), t(e.codigo_local), t(e.horario) === 'diferenciado' ? 'diferenciado' : ''].join('|');
+    const o = ofertas.get(k);
+    if (o && URL_OK.test(t(e.enlace_oficial))) { o.enlace_oficial = t(e.enlace_oficial); cambios.enlace_oficial++; }
+  }
+  return { cambios, instituciones: [...instituciones.values()], carreras: [...carreras.values()], ofertas: [...ofertas.values()], excluidas };
 }
 
 // ---------- CSV (sin dependencias) ----------
@@ -188,30 +203,55 @@ function leerCsv(ruta) {
 
 // ---------- programa principal ----------
 async function main() {
-  const manual = existsSync(RUTA.manual) ? leerCsv(RUTA.manual) : [];
-  const cat = construirCatalogo({ lic: leerSunedu(RUTA.lic), prog: leerSunedu(RUTA.prog), manual });
+  const opc = (r) => (existsSync(r) ? leerCsv(r) : []);
+  const cat = construirCatalogo({
+    lic: leerSunedu(RUTA.lic), prog: leerSunedu(RUTA.prog),
+    revCarrera: opc(`${RUTA.revisado}/carrera.csv`),
+    revInstitucion: opc(`${RUTA.revisado}/institucion.csv`),
+    revOferta: opc(`${RUTA.revisado}/oferta.csv`),
+  });
+  mkdirSync(RUTA.revisar, { recursive: true });
+  mkdirSync(RUTA.revisado, { recursive: true });
+  const guardar = (nombre, cab, filas) =>
+    writeFileSync(`${RUTA.revisar}/${nombre}`, '\uFEFF' + [cab.join(',')].concat(filas.map((f) => f.map(celda).join(','))).join('\n'), 'utf8');
 
-  // CSV de revisión: una fila por carrera, ordenado con las pendientes primero
+  // Archivos para revisar: una tabla por archivo; La Libertad primero
+  const instPorCod = new Map(cat.instituciones.map((i) => [i.codigo, i]));
+  const carPorClave = new Map(cat.carreras.map((c) => [c.nombre_sunedu, c]));
+  const prio = (d) => (d === 'LA LIBERTAD' ? '0' : '1') + d;
   const deptos = new Map();
   for (const o of cat.ofertas) {
-    if (!deptos.has(o.carrera_clave)) deptos.set(o.carrera_clave, { n: 0, d: new Set() });
-    const x = deptos.get(o.carrera_clave); x.n++; x.d.add(o.departamento);
+    if (!deptos.has(o.carrera_clave)) deptos.set(o.carrera_clave, new Set());
+    deptos.get(o.carrera_clave).add(o.departamento);
   }
-  const orden = { pendiente: 0, cine: 1, regla: 2, manual: 3 };
-  const filas = [...cat.carreras].sort((a, b) => orden[a.familia_fuente] - orden[b.familia_fuente] || a.nombre.localeCompare(b.nombre, 'es'));
-  const cab = ['nombre_sunedu', 'nombre', 'clase_cine', 'familia_sugerida', 'fuente', 'ofertas', 'departamentos', 'familia_final', 'enlace_ponte', 'duracion_anios'];
-  const csv = [cab.join(',')].concat(filas.map((c) => [
-    c.nombre_sunedu, c.nombre, `${c.cine_n2_codigo} ${c.cine_n2_nombre}`, c.familia_id || '', c.familia_fuente,
-    deptos.get(c.nombre_sunedu)?.n || 0, [...(deptos.get(c.nombre_sunedu)?.d || [])].sort().join('; '),
-    c.familia_fuente === 'manual' ? c.familia_id : '', c.enlace_ponte || '', c.duracion_anios,
-  ].map(celda).join(','))).join('\n');
-  writeFileSync(RUTA.revision, '﻿' + csv, 'utf8');
+  const enLL = (c) => (deptos.get(c.nombre_sunedu)?.has('LA LIBERTAD') ? '0' : '1');
+
+  guardar('carrera.csv',
+    ['nombre_sunedu', 'nombre', 'clase_cine', 'departamentos', 'familia_id', 'duracion_anios', 'enlace_ponte'],
+    [...cat.carreras].sort((a, b) => enLL(a).localeCompare(enLL(b)) || a.nombre.localeCompare(b.nombre, 'es')).map((c) => [
+      c.nombre_sunedu, c.nombre, `${c.cine_n2_codigo} ${c.cine_n2_nombre}`, [...deptos.get(c.nombre_sunedu)].sort().join('; '),
+      c.familia_id || '', c.duracion_anios, c.enlace_ponte || ''])); 
+  guardar('institucion.csv',
+    ['codigo', 'nombre', 'gestion', 'departamento', 'siglas', 'web'],
+    [...cat.instituciones].filter((i) => i.licenciada)
+      .sort((a, b) => prio(a.departamento).localeCompare(prio(b.departamento)) || a.nombre.localeCompare(b.nombre, 'es'))
+      .map((i) => [i.codigo, i.nombre, i.gestion, i.departamento, i.siglas || '', i.web || '']));
+  guardar('oferta.csv',
+    ['institucion_codigo', 'universidad', 'carrera_sunedu', 'carrera', 'denominacion', 'codigo_local', 'filial', 'departamento', 'provincia', 'horario', 'enlace_oficial'],
+    [...cat.ofertas].sort((a, b) =>
+      prio(a.departamento).localeCompare(prio(b.departamento)) ||
+      instPorCod.get(a.institucion_codigo).nombre.localeCompare(instPorCod.get(b.institucion_codigo).nombre, 'es') ||
+      a.carrera_clave.localeCompare(b.carrera_clave, 'es')).map((o) => [
+      o.institucion_codigo, instPorCod.get(o.institucion_codigo).nombre, o.carrera_clave, carPorClave.get(o.carrera_clave).nombre,
+      o.denominacion, o.codigo_local, o.nombre_filial, o.departamento, o.provincia, o.horario, o.enlace_oficial || '']));
 
   const cuenta = (f) => cat.carreras.filter((c) => c.familia_fuente === f).length;
   console.log(`Instituciones: ${cat.instituciones.length} (${cat.instituciones.filter((i) => i.licenciada).length} licenciadas)`);
   console.log(`Carreras: ${cat.carreras.length} · por regla ${cuenta('regla')} · por CINE ${cuenta('cine')} · manual ${cuenta('manual')} · pendientes ${cuenta('pendiente')}`);
   console.log(`Ofertas: ${cat.ofertas.length} · excluidas (complementación/titulación): ${cat.excluidas}`);
-  console.log(`CSV de revisión: ${RUTA.revision}`);
+  const x = cat.cambios;
+  console.log(`Correcciones del equipo: familia ${x.familia} · duración ${x.duracion} · enlace Ponte ${x.enlace_ponte} · siglas ${x.siglas} · web ${x.web} · enlace oficial ${x.enlace_oficial}`);
+  console.log(`Archivos para revisar: ${RUTA.revisar}/ (carrera.csv, institucion.csv, oferta.csv)`);
   if (DRY_RUN) return console.log('Modo --dry-run: no se cargó nada a Supabase.');
 
   const { createClient } = await import('@supabase/supabase-js');
