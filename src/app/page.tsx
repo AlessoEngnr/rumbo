@@ -1,69 +1,61 @@
-import Image from "next/image";
-import styles from "./page.module.css";
+import Link from "next/link";
+import Radar from "@/components/Radar";
+import StepsBar from "@/components/StepsBar";
 
-export default function Home() {
+const EJEMPLO = { R: 55, I: 75, A: 30, S: 35, E: 40, C: 60 };
+
+export default function Bienvenida() {
   return (
-    <div className={styles.page}>
-      <main className={styles.main}>
-        <Image
-          className={styles.logo}
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className={styles.intro}>
-          <h1>
-            To get started, edit the{" "}
-            <code className={styles.code}>page.tsx</code> file.
-          </h1>
-          <p>
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Learning
-            </a>{" "}
-            center.
+    <div className="wrap">
+      <StepsBar actual={1} />
+      <section className="welcome">
+        <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+          <span className="eyebrow">Orientación vocacional · Trujillo 2026</span>
+          <h1>Descubre qué carreras van contigo</h1>
+          <p className="lead">
+            Responde 30 preguntas cortas sobre actividades, ajusta tu perfil con ayuda de una guía
+            con IA y mira qué familias de carreras te convienen y dónde estudiarlas en La Libertad.
           </p>
+          <div className="actions">
+            <Link href="/participar" className="btn btn-primary">
+              Empezar
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                <path d="M5 12h14M13 6l6 6-6 6" />
+              </svg>
+            </Link>
+            <span className="muted small">Unos 15 minutos · anónimo · sin crear cuenta</span>
+          </div>
         </div>
-        <div className={styles.ctas}>
-          <a
-            className={styles.primary}
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className={styles.logo}
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className={styles.secondary}
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+        <figure className="figure" style={{ margin: 0 }}>
+          <Radar valores={EJEMPLO} max={260} />
+          <figcaption className="muted xs">Ejemplo de perfil de intereses (RIASEC)</figcaption>
+        </figure>
+      </section>
+      <section style={{ display: "flex", flexDirection: "column", gap: 16 }} aria-labelledby="como">
+        <h2 id="como">Cómo funciona</h2>
+        <ol className="howto">
+          <li>
+            <strong>Das tu consentimiento</strong>
+            <span className="muted small">Participar es voluntario y puedes salir cuando quieras.</span>
+          </li>
+          <li>
+            <strong>Datos básicos</strong>
+            <span className="muted small">
+              Etapa, edad y grado o ciclo. Recibes un código: nunca pedimos tu nombre.
+            </span>
+          </li>
+          <li>
+            <strong>Test y perfil</strong>
+            <span className="muted small">
+              Dices cuánto te gustan 30 actividades y ajustas tu perfil con la guía.
+            </span>
+          </li>
+          <li>
+            <strong>Encuesta final</strong>
+            <span className="muted small">10 preguntas sobre qué tan fácil fue usar el sistema.</span>
+          </li>
+        </ol>
+      </section>
     </div>
   );
 }
