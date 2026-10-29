@@ -1,0 +1,97 @@
+codigo,nombre,gestion,departamento,siglas,web
+74,Universidad Católica de Trujillo Benedicto XVI,privada,LA LIBERTAD,UCT,https://uct.edu.pe
+52,Universidad César Vallejo S.A.C.,privada,LA LIBERTAD,UCV,https://ucv.edu.pe
+139,Universidad Nacional Ciro Alegría,publica,LA LIBERTAD,UNCA,https://unca.edu.pe
+4,Universidad Nacional de Trujillo,publica,LA LIBERTAD,UNT,https://unitru.edu.pe
+46,Universidad Privada Antenor Orrego,privada,LA LIBERTAD,UPAO,https://upao.edu.pe
+55,Universidad Privada del Norte S.A.C.,privada,LA LIBERTAD,UPN,https://upn.edu.pe
+123,Universidad Nacional Intercultural Fabiola Salazar Leguía de Bagua,publica,AMAZONAS,UNIFSLB,https://unibagua.edu.pe
+76,Universidad Nacional Toribio Rodríguez de Mendoza de Amazonas,publica,AMAZONAS,UNTRM,https://untrm.edu.pe
+42,Universidad Nacional del Santa,publica,ÁNCASH,UNS,https://uns.edu.pe
+33,Universidad Nacional Santiago Antúnez de Mayolo,publica,ÁNCASH,UNASAM,https://unasam.edu.pe
+89,Universidad Nacional José María Arguedas,publica,APURÍMAC,UNAJMA,https://unajma.edu.pe
+77,Universidad Nacional Micaela Bastidas de Apurímac,publica,APURÍMAC,UNAMBA,https://unamba.edu.pe
+40,Universidad Tecnológica de los Andes,privada,APURÍMAC,UTEA,https://utea.edu.pe
+15,Universidad Católica de Santa María,privada,AREQUIPA,UCSM,https://ucsm.edu.pe
+62,Universidad Católica San Pablo,privada,AREQUIPA,UCSP,https://ucsp.edu.pe
+133,Universidad la Salle,privada,AREQUIPA,ULASALLE,https://ulasalle.edu.pe
+5,Universidad Nacional de San Agustín de Arequipa,publica,AREQUIPA,UNSA,https://unsa.edu.pe
+128,Universidad Nacional Autónoma de Huanta,publica,AYACUCHO,UNAH,https://unah.edu.pe
+2,Universidad Nacional de San Cristóbal de Huamanga,publica,AYACUCHO,UNSCH,https://unsch.edu.pe
+120,Universidad Nacional Autónoma de Chota,publica,CAJAMARCA,UNACH,https://unach.edu.pe
+16,Universidad Nacional de Cajamarca,publica,CAJAMARCA,UNC,https://unc.edu.pe
+101,Universidad Nacional de Jaén,publica,CAJAMARCA,UNJ,https://unj.edu.pe
+27,Universidad Nacional del Callao,publica,CALLAO,UNAC,https://unac.edu.pe
+39,Universidad Andina del Cusco,privada,CUSCO,UAC,https://uandina.edu.pe
+3,Universidad Nacional de San Antonio Abad del Cusco,publica,CUSCO,UNSAAC,https://unsaac.edu.pe
+125,Universidad Nacional Intercultural de Quillabamba,publica,CUSCO,UNIQ,https://uniq.edu.pe
+138,Universidad Nacional Autónoma de Tayacaja Daniel Hernández Morillo,publica,HUANCAVELICA,UNAT,https://unat.edu.pe
+51,Universidad Nacional de Huancavelica,publica,HUANCAVELICA,UNH,https://unh.edu.pe
+82,Universidad para el Desarrollo Andino,privada,HUANCAVELICA,UDEA,https://udea.edu.pe
+47,Universidad de Huánuco,privada,HUÁNUCO,UDH,https://udh.edu.pe
+22,Universidad Nacional Agraria de la Selva,publica,HUÁNUCO,UNAS,https://unas.edu.pe
+23,Universidad Nacional Hermilio Valdizán de Huánuco,publica,HUÁNUCO,UNHEVAL,https://unheval.edu.pe
+87,Universidad Autónoma de Ica S.A.C.,privada,ICA,UAI,https://autonomadeica.edu.pe
+9,Universidad Nacional San Luis Gonzaga,publica,ICA,UNICA,https://unica.edu.pe
+67,Universidad Continental S.A.C.,privada,JUNÍN,UC,https://ucontinental.edu.pe
+127,Universidad Nacional Autónoma Altoandina de Tarma,publica,JUNÍN,UNAAT,https://unaat.edu.pe
+10,Universidad Nacional del Centro del Perú,publica,JUNÍN,UNCP,https://uncp.edu.pe
+124,Universidad Nacional Intercultural de la Selva Central Juan Santos Atahualpa,publica,JUNÍN,UNISCJSA,https://uniscjsa.edu.pe
+102,Universidad Peruana del Centro,privada,JUNÍN,UPeCEN,https://upecen.edu.pe
+37,Universidad Peruana los Andes,privada,JUNÍN,UPLA,https://upla.edu.pe
+105,Universidad Privada de Huancayo Franklin Roosevelt S.A.C.,privada,JUNÍN,UPHFR,https://uroosevelt.edu.pe
+69,Universidad Católica Santo Toribio de Mogrovejo,privada,LAMBAYEQUE,USAT,https://usat.edu.pe
+31,Universidad Nacional Pedro Ruiz Gallo,publica,LAMBAYEQUE,UNPRG,https://unprg.edu.pe
+72,Universidad Señor de Sipán S.A.C.,privada,LAMBAYEQUE,USS,https://uss.edu.pe
+97,Asociación Civil Universidad de Ciencias y Humanidades,privada,LIMA,UCH,https://uch.edu.pe
+149,Facultad de Teología Pontificia y Civil de Lima,privada,LIMA,FTPCL,https://ftpcl.edu.pe
+8,Pontificia Universidad Católica del Perú,privada,LIMA,PUCP,https://pucp.edu.pe
+80,Universidad Antonio Ruiz de Montoya,privada,LIMA,UARM,https://uarm.edu.pe
+96,Universidad Autónoma del Perú S.A.C.,privada,LIMA,UA,https://autonoma.edu.pe
+71,Universidad Católica Sedes Sapientiae,privada,LIMA,UCSS,https://ucss.edu.pe
+68,Universidad Científica del Sur S.A.C.,privada,LIMA,UCSUR,https://cientifica.edu.pe
+108,Universidad de Ciencias y Artes de América Latina S.A.C.,privada,LIMA,UCAL,https://ucal.edu.pe
+132,Universidad de Ingeniería y Tecnología,privada,LIMA,UTEC,https://utec.edu.pe
+18,Universidad de Lima,privada,LIMA,ULIMA,https://ulima.edu.pe
+19,Universidad de San Martín de Porres,privada,LIMA,USMP,https://usmp.edu.pe
+17,Universidad del Pacífico,privada,LIMA,UP,https://up.edu.pe
+79,Universidad Esan,privada,LIMA,ESAN,https://esan.edu.pe
+20,Universidad Femenina del Sagrado Corazón,privada,LIMA,UNIFÉ,https://unife.edu.pe
+100,Universidad Jaime Bausate y Meza,privada,LIMA,UJBM,https://bausate.edu.pe
+104,Universidad Le Cordon Bleu S.A.C.,privada,LIMA,ULCB,https://ulcb.edu.pe
+49,Universidad Marcelino Champagnat,privada,LIMA,UMCH,https://umch.edu.pe
+136,Universidad María Auxiliadora S.A.C.,privada,LIMA,UMA,https://uma.edu.pe
+7,Universidad Nacional Agraria la Molina,publica,LIMA,UNALM,https://lamolina.edu.pe
+121,Universidad Nacional de Barranca,publica,LIMA,UNAB,https://unab.edu.pe
+122,Universidad Nacional de Cañete,publica,LIMA,UNDC,https://undc.edu.pe
+25,Universidad Nacional de Educación Enrique Guzmán y Valle,publica,LIMA,UNE,https://une.edu.pe
+6,Universidad Nacional de Ingeniería,publica,LIMA,UNI,https://uni.edu.pe
+21,Universidad Nacional Federico Villarreal,publica,LIMA,UNFV,https://unfv.edu.pe
+28,Universidad Nacional José Faustino Sánchez Carrión,publica,LIMA,UNJFSC,https://unjfsc.edu.pe
+1,Universidad Nacional Mayor de San Marcos,publica,LIMA,UNMSM,https://unmsm.edu.pe
+88,Universidad Nacional Tecnológica de Lima Sur,publica,LIMA,UNTELS,https://untels.edu.pe
+14,Universidad Peruana Cayetano Heredia,privada,LIMA,UPCH,https://cayetano.edu.pe
+54,Universidad Peruana de Ciencias Aplicadas S.A.C.,privada,LIMA,UPC,https://upc.edu.pe
+38,Universidad Peruana Unión,privada,LIMA,UPeU,https://upeu.edu.pe
+61,Universidad Privada Norbert Wiener S.A.,privada,LIMA,UPNW,https://uwiener.edu.pe
+143,Universidad Privada Peruano Alemana S.A.C.,privada,LIMA,UPAL,https://upal.edu.pe
+64,Universidad Privada San Juan Bautista S.A.C.,privada,LIMA,UPSJB,https://upsjb.edu.pe
+30,Universidad Ricardo Palma,privada,LIMA,URP,https://urp.edu.pe
+57,Universidad San Ignacio de Loyola S.R.L.,privada,LIMA,USIL,https://usil.edu.pe
+65,Universidad Tecnológica del Perú S.A.C.,privada,LIMA,UTP,https://utp.edu.pe
+126,Universidad Nacional Autónoma de Alto Amazonas,publica,LORETO,UNAAA,https://unaaa.edu.pe
+11,Universidad Nacional de la Amazonía Peruana,publica,LORETO,UNAP,https://unapiquitos.edu.pe
+75,Universidad Nacional Amazónica de Madre de Dios,publica,MADRE DE DIOS,UNAMAD,https://unamad.edu.pe
+95,Universidad Nacional de Moquegua,publica,MOQUEGUA,UNAM,https://unam.edu.pe
+26,Universidad Nacional Daniel Alcides Carrión,publica,PASCO,UNDAC,https://undac.edu.pe
+29,Universidad de Piura,privada,PIURA,UDEP,https://udep.edu.pe
+106,Universidad Nacional de Frontera,publica,PIURA,UNF,https://unf.edu.pe
+13,Universidad Nacional de Piura,publica,PIURA,UNP,https://unp.edu.pe
+98,Universidad Nacional de Juliaca,publica,PUNO,UNAJ,https://unaj.edu.pe
+12,Universidad Nacional del Altiplano,publica,PUNO,UNA Puno,https://unap.edu.pe
+34,Universidad Nacional de San Martín,publica,SAN MARTÍN,UNSM,https://unsm.edu.pe
+32,Universidad Nacional Jorge Basadre Grohmann,publica,TACNA,UNJBG,https://unjbg.edu.pe
+43,Universidad Privada de Tacna,privada,TACNA,UPT,https://upt.edu.pe
+41,Universidad Nacional de Tumbes,publica,TUMBES,UNTUMBES,https://untumbes.edu.pe
+35,Universidad Nacional de Ucayali,publica,UCAYALI,UNU,https://unu.edu.pe
+84,Universidad Nacional Intercultural de la Amazonía,publica,UCAYALI,UNIA,https://unia.edu.pe
