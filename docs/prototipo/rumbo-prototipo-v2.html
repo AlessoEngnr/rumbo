@@ -1,0 +1,905 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><title>Rumbo v2</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;700&family=Plus+Jakarta+Sans:wght@600;700&display=swap">
+<style>
+/* Layout: barra superior · flujo del participante en una columna (una tarea por pantalla) · perfil en 2 columnas (contenido | guía IA) · panel del evaluador con pestañas y filtros */
+:root{
+  --bg:#F6F7F9; --surface:#FFFFFF; --surface-2:#F0F2F5; --line:#E2E5EA; --field:#858F9E;
+  --ink:#111827; --ink-2:#374151; --ink-3:#5B6472;
+  --brand:#0F6E66; --brand-hover:#0B5A53; --brand-soft:#E3F1EF; --brand-ink:#FFFFFF;
+  --good:#137333; --good-bg:#E8F5EC; --warn:#A85A06; --warn-bg:#FDF1E1; --bad:#B42318; --bad-bg:#FDECEA;
+  --pre:#2563EB; --uni:#D9620B;
+  --rR-bg:#FBE7DC; --rR:#9A3412; --rI-bg:#DBE8FE; --rI:#1E40AF; --rA-bg:#EEE5FB; --rA:#6B21A8;
+  --rS-bg:#DCF3E8; --rS:#166534; --rE-bg:#FDF0D2; --rE:#854D0E; --rC-bg:#E5E9F0; --rC:#334155;
+  --display:'Plus Jakarta Sans','Segoe UI',system-ui,sans-serif;
+  --body:'Atkinson Hyperlegible Next','Segoe UI',system-ui,sans-serif;
+  --r-lg:16px; --r-md:12px; --r-sm:10px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0D1117; --surface:#151A22; --surface-2:#1C222C; --line:#262D38; --field:#626E7F;
+  --ink:#F2F4F7; --ink-2:#C7CDD6; --ink-3:#98A1AE;
+  --brand:#4FC1B4; --brand-hover:#6FD0C5; --brand-soft:#12302C; --brand-ink:#04211E;
+  --good:#5BD08A; --good-bg:#12291C; --warn:#F5B353; --warn-bg:#2E2210; --bad:#FF8A80; --bad-bg:#331614;
+  --pre:#6E9EFF; --uni:#FF8F4D;
+  --rR-bg:#3A2116; --rR:#FDBA8C; --rI-bg:#172A4D; --rI:#A9C5FF; --rA-bg:#2E1F45; --rA:#D6B8FF;
+  --rS-bg:#14352A; --rS:#8EE0B5; --rE-bg:#3A2C10; --rE:#F5C66B; --rC-bg:#222A36; --rC:#C3CCD9;
+  color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0D1117; --surface:#151A22; --surface-2:#1C222C; --line:#262D38; --field:#626E7F;
+  --ink:#F2F4F7; --ink-2:#C7CDD6; --ink-3:#98A1AE;
+  --brand:#4FC1B4; --brand-hover:#6FD0C5; --brand-soft:#12302C; --brand-ink:#04211E;
+  --good:#5BD08A; --good-bg:#12291C; --warn:#F5B353; --warn-bg:#2E2210; --bad:#FF8A80; --bad-bg:#331614;
+  --pre:#6E9EFF; --uni:#FF8F4D;
+  --rR-bg:#3A2116; --rR:#FDBA8C; --rI-bg:#172A4D; --rI:#A9C5FF; --rA-bg:#2E1F45; --rA:#D6B8FF;
+  --rS-bg:#14352A; --rS:#8EE0B5; --rE-bg:#3A2C10; --rE:#F5C66B; --rC-bg:#222A36; --rC:#C3CCD9;
+  color-scheme:dark}
+*{box-sizing:border-box}
+html,body{background:var(--bg)}
+body{margin:0;color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.55}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--surface)}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0;line-height:1.2;color:var(--ink)}
+h1{font-size:32px;font-weight:700;letter-spacing:-.01em}
+h2{font-size:22px;font-weight:600}
+h3{font-size:17px;font-weight:600}
+@media (max-width:560px){h1{font-size:26px}}
+p{margin:0}
+a{color:var(--brand)}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.num{font-variant-numeric:tabular-nums}
+.muted{color:var(--ink-3)}
+.sub2{color:var(--ink-2)}
+.small{font-size:14px}
+.xs{font-size:13px}
+.eyebrow{font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
+
+.topbar{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--surface);border-bottom:1px solid var(--line)}
+.topbar-in{max-width:1320px;margin:0 auto;padding-block:10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font-family:var(--display);font-weight:700;font-size:19px}
+.brand svg{color:var(--brand)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:var(--r-sm);padding:3px;gap:2px;background:var(--surface-2)}
+.seg button{border:0;background:transparent;color:var(--ink-2);min-height:36px;padding:0 14px;border-radius:7px;cursor:pointer;font-weight:500;font-size:14px}
+.seg button[aria-pressed="true"]{background:var(--surface);color:var(--ink);font-weight:700;box-shadow:0 0 0 1px var(--line)}
+
+.wrap{max-width:1180px;margin:0 auto;padding-block:32px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:24px}
+.narrow{max-width:760px}
+.wide{max-width:1320px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:28px;display:flex;flex-direction:column;gap:20px;min-width:0}
+@media (max-width:560px){.card{padding:20px 18px}}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 20px;border-radius:var(--r-sm);border:1px solid transparent;cursor:pointer;font-weight:700;font-size:15px;text-decoration:none;transition:background .15s}
+.btn-primary{background:var(--brand);color:var(--brand-ink)}
+.btn-primary:hover:not([disabled]){background:var(--brand-hover)}
+.btn-ghost{background:transparent;color:var(--ink);border-color:var(--field)}
+.btn-ghost:hover:not([disabled]){background:var(--surface-2)}
+.btn-link{background:transparent;color:var(--ink-2);min-height:44px;padding:0 8px;font-weight:500;text-decoration:underline;text-underline-offset:3px}
+.btn-sm{min-height:38px;padding:0 14px;font-size:14px}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+.actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.actions.end{justify-content:flex-end}
+
+.chip{display:inline-flex;align-items:center;gap:6px;padding:2px 9px;border-radius:999px;font-size:13px;font-weight:700;white-space:nowrap}
+.chip-good{background:var(--good-bg);color:var(--good)}
+.chip-warn{background:var(--warn-bg);color:var(--warn)}
+.chip-bad{background:var(--bad-bg);color:var(--bad)}
+.chip-mute{background:var(--surface-2);color:var(--ink-2)}
+.chip-brand{background:var(--brand-soft);color:var(--brand)}
+.dl{display:inline-flex;width:30px;height:30px;border-radius:8px;align-items:center;justify-content:center;font-family:var(--display);font-weight:700;font-size:15px;flex:0 0 auto}
+.dl-R{background:var(--rR-bg);color:var(--rR)}.dl-I{background:var(--rI-bg);color:var(--rI)}.dl-A{background:var(--rA-bg);color:var(--rA)}
+.dl-S{background:var(--rS-bg);color:var(--rS)}.dl-E{background:var(--rE-bg);color:var(--rE)}.dl-C{background:var(--rC-bg);color:var(--rC)}
+
+/* pasos */
+.steps{list-style:none;margin:0;padding:0;display:flex;gap:6px}
+.steps li{flex:1 1 0;display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--ink-3);min-width:0}
+.steps li::before{content:"";height:4px;border-radius:2px;background:var(--line)}
+.steps li.done::before{background:var(--brand);opacity:.45}
+.steps li.on::before{background:var(--brand)}
+.steps li.on{color:var(--ink);font-weight:700}
+.steps li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:640px){.steps li span{display:none}.steps li.on span{display:block}}
+
+/* formularios */
+.field{display:flex;flex-direction:column;gap:8px;min-width:0}
+.field > label,.legend{font-weight:700;font-size:15px}
+.hint{font-size:14px;color:var(--ink-3)}
+.input{min-height:46px;padding:0 14px;border-radius:var(--r-sm);border:1px solid var(--field);background:var(--surface);color:var(--ink);width:100%}
+select.input{padding-right:8px}
+fieldset{border:0;margin:0;padding:0;min-width:0}
+legend{padding:0;margin-bottom:8px}
+.opts{display:flex;flex-wrap:wrap;gap:8px}
+.opt{min-height:44px;padding:0 16px;border-radius:var(--r-sm);border:1px solid var(--field);background:var(--surface);color:var(--ink);cursor:pointer;font-size:15px;text-align:left}
+.opt:hover{background:var(--surface-2)}
+.opt[aria-pressed="true"]{background:var(--brand-soft);border-color:var(--brand);color:var(--ink);font-weight:700;box-shadow:inset 0 0 0 1px var(--brand)}
+.row{display:flex;flex-wrap:wrap;gap:20px}
+.row > *{flex:1 1 240px;min-width:0}
+.check{display:flex;gap:12px;align-items:flex-start;cursor:pointer}
+.check input{width:22px;height:22px;accent-color:var(--brand);margin-top:1px;flex:0 0 auto}
+.list-check{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:14px}
+.list-check li{display:flex;gap:12px;align-items:flex-start}
+.list-check svg{color:var(--brand);flex:0 0 auto;margin-top:3px}
+.codebox{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:var(--surface-2);border-radius:var(--r-md);padding:14px 16px}
+.codebox b{font-family:var(--display);font-size:24px;letter-spacing:.04em}
+
+/* bienvenida */
+.welcome{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:40px;align-items:center}
+@media (max-width:860px){.welcome{grid-template-columns:minmax(0,1fr)}}
+.welcome h1{font-size:clamp(32px,4.4vw,48px)}
+.lead{font-size:18px;color:var(--ink-2);max-width:56ch}
+.howto{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;counter-reset:s}
+@media (max-width:860px){.howto{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:480px){.howto{grid-template-columns:minmax(0,1fr)}}
+.howto li{counter-increment:s;display:flex;flex-direction:column;gap:4px;padding-top:14px;border-top:2px solid var(--line)}
+.howto li::before{content:"Paso " counter(s);font-size:13px;font-weight:700;color:var(--brand)}
+.figure{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:20px;display:flex;flex-direction:column;align-items:center;gap:8px}
+
+/* test */
+.progress{height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.progress > i{display:block;height:100%;background:var(--brand);transition:width .2s}
+.item-q{font-size:clamp(24px,3.4vw,32px)}
+.likert{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.likert button{min-height:92px;border:1px solid var(--field);border-radius:var(--r-md);background:var(--surface);color:var(--ink);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:10px 6px;font-size:14px;text-align:center}
+.likert button:hover{background:var(--surface-2)}
+.likert button b{font-family:var(--display);font-size:22px}
+.likert button[aria-pressed="true"]{background:var(--brand-soft);border-color:var(--brand);box-shadow:inset 0 0 0 1px var(--brand)}
+@media (max-width:640px){.likert{grid-template-columns:minmax(0,1fr)}.likert button{min-height:52px;flex-direction:row;justify-content:flex-start;gap:14px;padding:0 16px}.likert button b{font-size:18px;width:20px}}
+
+/* perfil */
+.char{max-width:1320px;margin:0 auto;padding-block:24px 56px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:24px;align-items:start}
+@media (max-width:1100px){.char{grid-template-columns:minmax(0,1fr)}}
+.main{display:flex;flex-direction:column;gap:24px;min-width:0}
+.summary{display:grid;grid-template-columns:minmax(0,1fr) 240px;gap:24px;align-items:center}
+@media (max-width:640px){.summary{grid-template-columns:minmax(0,1fr)}}
+.todo{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.todo li{display:flex;align-items:center;gap:10px;font-size:15px}
+.todo .box{width:20px;height:20px;border-radius:6px;border:1.5px solid var(--field);display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto}
+.todo li.ok .box{background:var(--brand);border-color:var(--brand);color:var(--brand-ink)}
+.todo li.ok span:last-child{color:var(--ink-3);text-decoration:line-through}
+.sec-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px}
+.dims{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media (max-width:900px){.dims{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:520px){.dims{grid-template-columns:minmax(0,1fr)}}
+.dim{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);padding:14px 16px;display:flex;flex-direction:column;gap:8px}
+.dim-top{display:flex;align-items:center;gap:10px}
+.dim-top label{flex:1 1 auto;font-weight:700;font-size:15px}
+.dim-top strong{font-family:var(--display);font-size:20px}
+input[type=range]{width:100%;accent-color:var(--brand);min-height:28px}
+.fams{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media (max-width:820px){.fams{grid-template-columns:minmax(0,1fr)}}
+.fam{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);padding:18px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.fam.top{border-color:var(--brand);box-shadow:inset 0 0 0 1px var(--brand)}
+.fam-pct{font-family:var(--display);font-size:30px;font-weight:700;line-height:1}
+.meter{height:6px;border-radius:3px;background:var(--surface-2);overflow:hidden}
+.meter > i{display:block;height:100%;background:var(--brand)}
+.fam:not(.top) .meter > i{background:var(--ink-3)}
+details.ficha summary{cursor:pointer;color:var(--brand);font-weight:700;font-size:14px;min-height:32px;display:flex;align-items:center}
+details.ficha dl{margin:6px 0 0;display:flex;flex-direction:column;gap:8px;font-size:14px}
+details.ficha dt{font-weight:700;color:var(--ink)}
+details.ficha dd{margin:0;color:var(--ink-2)}
+.careers{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface);overflow:hidden}
+.career{display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px;padding:14px 16px;border-top:1px solid var(--line)}
+.career:first-child{border-top:0}
+.career .cinfo{flex:1 1 260px;min-width:0;display:flex;flex-direction:column;gap:6px}
+.unis{display:flex;flex-wrap:wrap;gap:6px}
+.unis a{font-size:13px;font-weight:700;padding:3px 9px;border-radius:7px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);text-decoration:none}
+.unis a:hover{border-color:var(--brand);color:var(--brand)}
+
+.guide{position:sticky;top:calc(env(safe-area-inset-top,0px) + 74px);background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:18px;display:flex;flex-direction:column;gap:12px;max-height:calc(100vh - 100px)}
+@media (max-width:1100px){.guide{position:static;max-height:none}}
+.g-head{display:flex;align-items:center;gap:10px}
+.g-mark{display:inline-flex;width:38px;height:38px;border-radius:10px;background:var(--brand-soft);color:var(--brand);align-items:center;justify-content:center;flex:0 0 auto}
+.log{flex:1 1 auto;overflow-y:auto;display:flex;flex-direction:column;gap:10px;font-size:15px;padding-right:4px;min-height:260px}
+@media (max-width:1100px){.log{max-height:420px}}
+.msg{max-width:92%;padding:10px 13px;border-radius:4px 14px 14px 14px;background:var(--surface-2);align-self:flex-start}
+.msg.me{align-self:flex-end;background:var(--brand);color:var(--brand-ink);border-radius:14px 4px 14px 14px}
+.msg a{color:inherit}
+.prop{align-self:stretch;background:var(--brand-soft);border:1px solid var(--brand);border-radius:var(--r-md);padding:13px;display:flex;flex-direction:column;gap:8px}
+.prop .k{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--brand)}
+.choices{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.choices button{min-height:40px;padding:0 13px;border:1px solid var(--brand);border-radius:var(--r-sm);background:var(--surface);color:var(--ink);cursor:pointer;font-size:14px}
+.choices button:hover{background:var(--brand-soft)}
+.quick{display:flex;flex-wrap:wrap;gap:6px}
+.quick button{min-height:34px;padding:0 11px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink-2);cursor:pointer;font-size:13px}
+.quick button:hover{border-color:var(--brand);color:var(--ink)}
+.composer{display:flex;gap:8px}
+.composer .input{min-height:44px}
+.iconbtn{width:44px;height:44px;border-radius:var(--r-sm);border:0;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:0 0 auto;background:var(--brand);color:var(--brand-ink)}
+
+/* SUS */
+.sus-list{display:flex;flex-direction:column}
+.sus-row{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding:16px 0;border-top:1px solid var(--line)}
+.sus-row:first-child{border-top:0}
+.sus-row .q{flex:1 1 340px;min-width:0}
+.scale{display:flex;flex-direction:column;gap:4px;margin-left:auto}
+.dots{display:flex;gap:6px}
+.dots button{width:46px;height:46px;border-radius:var(--r-sm);border:1px solid var(--field);background:var(--surface);color:var(--ink);cursor:pointer;font-family:var(--display);font-weight:700}
+.dots button:hover{background:var(--surface-2)}
+.dots button[aria-pressed="true"]{background:var(--brand);border-color:var(--brand);color:var(--brand-ink)}
+.ends{display:flex;justify-content:space-between;font-size:12px;color:var(--ink-3)}
+.done-icon{display:inline-flex;width:56px;height:56px;border-radius:50%;background:var(--brand-soft);color:var(--brand);align-items:center;justify-content:center}
+
+/* panel */
+.admin-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:16px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);overflow-x:auto}
+.tabs button{min-height:44px;padding:0 14px;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;background:transparent;color:var(--ink-3);cursor:pointer;font-weight:700;font-size:15px;white-space:nowrap}
+.tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--brand)}
+.filters{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);padding:14px 16px}
+.filters .field{gap:4px;flex:1 1 160px;min-width:0}
+.filters label{font-size:12px;font-weight:700;color:var(--ink-3);letter-spacing:.06em;text-transform:uppercase}
+.filters .input{min-height:40px}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+@media (max-width:900px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);padding:16px 18px;display:flex;flex-direction:column;gap:2px}
+.kpi .v{font-family:var(--display);font-size:28px;font-weight:700;line-height:1.15}
+.kpi .l{font-size:14px;color:var(--ink-3)}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:22px 24px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.panel h2{font-size:18px}
+.panel .sub{font-size:14px;color:var(--ink-3);margin-top:2px}
+@media (max-width:560px){.panel{padding:18px 16px}}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+@media (max-width:980px){.cols{grid-template-columns:minmax(0,1fr)}}
+.bignum{font-family:var(--display);font-weight:700;line-height:1}
+.tbl-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);font-weight:700}
+td.r,th.r{text-align:right}
+tr.hl td{background:var(--brand-soft)}
+.legend-row{display:flex;flex-wrap:wrap;gap:16px;font-size:14px;color:var(--ink-2)}
+.sw{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.hb{display:grid;grid-template-columns:minmax(120px,220px) minmax(0,1fr);gap:6px 14px;align-items:center;font-size:14px}
+.hb .lab{color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hb .bars{display:flex;flex-direction:column;gap:2px}
+.hb .tr{display:flex;align-items:center;gap:8px}
+.hb .b{height:9px;border-radius:0 4px 4px 0;min-width:2px}
+.hb .val{font-size:13px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.viz{width:100%;height:auto;display:block}
+.panel > svg.viz{max-width:860px}
+.viz text{fill:var(--ink-3);font-family:var(--body);font-size:11.5px}
+.viz .gl{stroke:var(--line);stroke-width:1}
+.viz .ax{stroke:var(--field);stroke-width:1}
+.viz .lbl{fill:var(--ink-2);font-size:12.5px;font-weight:700}
+.track{height:14px;border-radius:7px;background:var(--surface-2);display:flex;overflow:hidden;gap:2px}
+.callout{border-radius:var(--r-md);padding:16px 18px;background:var(--surface-2);display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap}
+.callout > div{flex:1 1 300px;min-width:0}
+#tip{position:fixed;z-index:50;pointer-events:none;background:var(--ink);color:var(--surface);border-radius:8px;padding:6px 9px;font-size:13px;max-width:260px}
+textarea.input{min-height:120px;padding:12px;font-family:ui-monospace,Menlo,monospace;font-size:12px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--surface);padding:10px 16px;border-radius:var(--r-sm);font-weight:700;z-index:60;font-size:15px}
+.demo{font-size:13px;color:var(--ink-3)}
+</style>
+
+<div class="topbar"><div class="topbar-in">
+  <div class="brand"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M15.5 8.5l-2 5-5 2 2-5z" fill="currentColor"/></svg>Rumbo</div>
+  <div class="seg" role="group" aria-label="Vista del prototipo">
+    <button type="button" data-act="mode" data-v="part" id="mode-part">Participante</button>
+    <button type="button" data-act="mode" data-v="admin" id="mode-admin">Panel del evaluador</button>
+  </div>
+</div></div>
+<div id="app"></div>
+<div id="tip" hidden></div>
+
+<script>
+/* ============ ESTADÍSTICA (funciones puras, del prototipo v1) ============ */
+const ST = (() => {
+  const mean = a => a.reduce((s, x) => s + x, 0) / a.length;
+  const sd = a => { const m = mean(a); return Math.sqrt(a.reduce((s, x) => s + (x - m) ** 2, 0) / (a.length - 1)); };
+  const sorted = a => a.slice().sort((x, y) => x - y);
+  const quant = (a, p) => { const s = sorted(a), i = (s.length - 1) * p, lo = Math.floor(i), hi = Math.ceil(i); return s[lo] + (s[hi] - s[lo]) * (i - lo); };
+  function lgamma(z) {
+    const c = [0.99999999999980993, 676.5203681218851, -1259.1392167224028, 771.32342877765313, -176.61502916214059, 12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7];
+    if (z < 0.5) return Math.log(Math.PI / Math.abs(Math.sin(Math.PI * z))) - lgamma(1 - z);
+    z -= 1; let x = c[0]; for (let i = 1; i < 9; i++) x += c[i] / (z + i);
+    const t = z + 7.5; return 0.5 * Math.log(2 * Math.PI) + (z + 0.5) * Math.log(t) - t + Math.log(x);
+  }
+  function betacf(a, b, x) {
+    const FP = 1e-300; let qab = a + b, qap = a + 1, qam = a - 1, c = 1, d = 1 - qab * x / qap;
+    if (Math.abs(d) < FP) d = FP; d = 1 / d; let h = d;
+    for (let m = 1; m <= 300; m++) {
+      const m2 = 2 * m; let aa = m * (b - m) * x / ((qam + m2) * (a + m2));
+      d = 1 + aa * d; if (Math.abs(d) < FP) d = FP; c = 1 + aa / c; if (Math.abs(c) < FP) c = FP; d = 1 / d; h *= d * c;
+      aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2));
+      d = 1 + aa * d; if (Math.abs(d) < FP) d = FP; c = 1 + aa / c; if (Math.abs(c) < FP) c = FP; d = 1 / d;
+      const del = d * c; h *= del; if (Math.abs(del - 1) < 3e-14) break;
+    }
+    return h;
+  }
+  function ibeta(x, a, b) {
+    if (x <= 0) return 0; if (x >= 1) return 1;
+    const bt = Math.exp(lgamma(a + b) - lgamma(a) - lgamma(b) + a * Math.log(x) + b * Math.log(1 - x));
+    return x < (a + 1) / (a + b + 2) ? bt * betacf(a, b, x) / a : 1 - bt * betacf(b, a, 1 - x) / b;
+  }
+  function gammaP(a, x) {
+    if (x <= 0) return 0;
+    if (x < a + 1) { let ap = a, sum = 1 / a, del = sum; for (let n = 0; n < 500; n++) { ap += 1; del *= x / ap; sum += del; if (Math.abs(del) < Math.abs(sum) * 1e-15) break; } return sum * Math.exp(-x + a * Math.log(x) - lgamma(a)); }
+    let b = x + 1 - a, c = 1e300, d = 1 / b, h = d;
+    for (let i = 1; i < 500; i++) { const an = -i * (i - a); b += 2; d = an * d + b; if (Math.abs(d) < 1e-300) d = 1e-300; c = b + an / c; if (Math.abs(c) < 1e-300) c = 1e-300; d = 1 / d; const del = d * c; h *= del; if (Math.abs(del - 1) < 1e-15) break; }
+    return 1 - Math.exp(-x + a * Math.log(x) - lgamma(a)) * h;
+  }
+  function normCdf(z) { const t = 1 / (1 + 0.2316419 * Math.abs(z)); const d = 0.3989422804014327 * Math.exp(-z * z / 2);
+    const p = d * t * (0.319381530 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429)))); return z > 0 ? 1 - p : p; }
+  function normInv(p) {
+    const a = [-3.969683028665376e+01, 2.209460984245205e+02, -2.759285104469687e+02, 1.383577518672690e+02, -3.066479806614716e+01, 2.506628277459239e+00];
+    const b = [-5.447609879822406e+01, 1.615858368580409e+02, -1.556989798598866e+02, 6.680131188771972e+01, -1.328068155288572e+01];
+    const c = [-7.784894002430293e-03, -3.223964580411365e-01, -2.400758277161838e+00, -2.549732539343734e+00, 4.374664141464968e+00, 2.938163982698783e+00];
+    const d = [7.784695709041462e-03, 3.224671290700398e-01, 2.445134137142996e+00, 3.754408661907416e+00];
+    const pl = 0.02425; let q, r;
+    if (p < pl) { q = Math.sqrt(-2 * Math.log(p)); return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1); }
+    if (p > 1 - pl) { q = Math.sqrt(-2 * Math.log(1 - p)); return -(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1); }
+    q = p - 0.5; r = q * q; return (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1);
+  }
+  const tP2 = (t, df) => ibeta(df / (df + t * t), df / 2, 0.5);           // p bilateral
+  const tCdf = (t, df) => { const p = 0.5 * tP2(t, df); return t >= 0 ? 1 - p : p; };
+  const tInv = (p, df) => { let lo = -50, hi = 50; for (let i = 0; i < 100; i++) { const m = (lo + hi) / 2; if (tCdf(m, df) < p) lo = m; else hi = m; } return (lo + hi) / 2; };
+  const fP = (f, d1, d2) => 1 - ibeta(d1 * f / (d1 * f + d2), d1 / 2, d2 / 2);
+  const chiP = (x, df) => 1 - gammaP(df / 2, x / 2);
+
+  function shapiro(x) { // Royston (1992/1995), n entre 4 y 5000
+    const n = x.length; if (n < 4) return null;
+    const s = sorted(x), mu = mean(s), ss = s.reduce((t, v) => t + (v - mu) ** 2, 0); if (ss === 0) return null;
+    const m = []; for (let i = 1; i <= n; i++) m.push(normInv((i - 0.375) / (n + 0.25)));
+    const mm = m.reduce((t, v) => t + v * v, 0), u = 1 / Math.sqrt(n), a = new Array(n);
+    const an = m[n - 1] / Math.sqrt(mm) + 0.221157 * u - 0.147981 * u ** 2 - 2.071190 * u ** 3 + 4.434685 * u ** 4 - 2.706056 * u ** 5;
+    if (n > 5) {
+      const an1 = m[n - 2] / Math.sqrt(mm) + 0.042981 * u - 0.293762 * u ** 2 - 1.752461 * u ** 3 + 5.682633 * u ** 4 - 3.582633 * u ** 5;
+      const phi = (mm - 2 * m[n - 1] ** 2 - 2 * m[n - 2] ** 2) / (1 - 2 * an ** 2 - 2 * an1 ** 2);
+      for (let i = 2; i < n - 2; i++) a[i] = m[i] / Math.sqrt(phi);
+      a[0] = -an; a[1] = -an1; a[n - 2] = an1; a[n - 1] = an;
+    } else {
+      const phi = (mm - 2 * m[n - 1] ** 2) / (1 - 2 * an ** 2);
+      for (let i = 1; i < n - 1; i++) a[i] = m[i] / Math.sqrt(phi);
+      a[0] = -an; a[n - 1] = an;
+    }
+    let num = 0; for (let i = 0; i < n; i++) num += a[i] * s[i];
+    const W = Math.min(1, num * num / ss); let z;
+    if (n >= 12) { const ln = Math.log(n); const mu2 = 0.0038915 * ln ** 3 - 0.083751 * ln ** 2 - 0.31082 * ln - 1.5861; const sg = Math.exp(0.0030302 * ln ** 2 - 0.082676 * ln - 0.4803); z = (Math.log(1 - W) - mu2) / sg; }
+    else { const g = 0.459 * n - 2.273; const mu2 = -0.0006714 * n ** 3 + 0.025054 * n ** 2 - 0.39978 * n + 0.5440; const sg = Math.exp(-0.0020322 * n ** 3 + 0.062767 * n ** 2 - 0.77857 * n + 1.3822); z = (-Math.log(g - Math.log(1 - W)) - mu2) / sg; }
+    return { W, p: 1 - normCdf(z) };
+  }
+  function levene(g1, g2) { // Levene clásico (centrado en la media)
+    const z1 = g1.map(v => Math.abs(v - mean(g1))), z2 = g2.map(v => Math.abs(v - mean(g2)));
+    const all = z1.concat(z2), zb = mean(all), N = all.length;
+    const between = g1.length * (mean(z1) - zb) ** 2 + g2.length * (mean(z2) - zb) ** 2;
+    const within = z1.reduce((s, v) => s + (v - mean(z1)) ** 2, 0) + z2.reduce((s, v) => s + (v - mean(z2)) ** 2, 0);
+    const F = (N - 2) * between / within; return { F, df1: 1, df2: N - 2, p: fP(F, 1, N - 2) };
+  }
+  function student(g1, g2) { const n1 = g1.length, n2 = g2.length, s1 = sd(g1), s2 = sd(g2);
+    const sp = Math.sqrt(((n1 - 1) * s1 * s1 + (n2 - 1) * s2 * s2) / (n1 + n2 - 2)); const t = (mean(g1) - mean(g2)) / (sp * Math.sqrt(1 / n1 + 1 / n2));
+    const df = n1 + n2 - 2; return { t, df, p: tP2(t, df), d: (mean(g1) - mean(g2)) / sp }; }
+  function welch(g1, g2) { const n1 = g1.length, n2 = g2.length, v1 = sd(g1) ** 2 / n1, v2 = sd(g2) ** 2 / n2;
+    const t = (mean(g1) - mean(g2)) / Math.sqrt(v1 + v2); const df = (v1 + v2) ** 2 / (v1 * v1 / (n1 - 1) + v2 * v2 / (n2 - 1)); return { t, df, p: tP2(t, df) }; }
+  function mannWhitney(g1, g2) {
+    const all = g1.map(v => ({ v, g: 1 })).concat(g2.map(v => ({ v, g: 2 }))).sort((a, b) => a.v - b.v), N = all.length;
+    let i = 0, tie = 0; while (i < N) { let j = i; while (j + 1 < N && all[j + 1].v === all[i].v) j++; const r = (i + j) / 2 + 1; for (let k = i; k <= j; k++) all[k].r = r; const t = j - i + 1; tie += t ** 3 - t; i = j + 1; }
+    const n1 = g1.length, n2 = g2.length, R1 = all.filter(o => o.g === 1).reduce((s, o) => s + o.r, 0);
+    const U1 = R1 - n1 * (n1 + 1) / 2, mu = n1 * n2 / 2, sg = Math.sqrt(n1 * n2 / 12 * ((N + 1) - tie / (N * (N - 1))));
+    const z = (U1 - mu - Math.sign(U1 - mu) * 0.5) / sg; return { U: Math.min(U1, n1 * n2 - U1), z, p: Math.min(1, 2 * (1 - normCdf(Math.abs(z)))), r: Math.abs(z) / Math.sqrt(N) };
+  }
+  function chi2(table) { // filas x columnas
+    const rows = table.filter(r => r.reduce((s, v) => s + v, 0) > 0); const nc = rows[0] ? rows[0].length : 0;
+    const colT = Array.from({ length: nc }, (_, j) => rows.reduce((s, r) => s + r[j], 0)); const N = colT.reduce((s, v) => s + v, 0);
+    let x = 0, low = 0, cells = 0; rows.forEach(r => { const rt = r.reduce((s, v) => s + v, 0); r.forEach((o, j) => { const e = rt * colT[j] / N; if (e > 0) { x += (o - e) ** 2 / e; cells++; if (e < 5) low++; } }); });
+    const df = (rows.length - 1) * (nc - 1); return { x, df, p: df > 0 ? chiP(x, df) : NaN, lowPct: cells ? low / cells : 0 };
+  }
+  function ci95(a) { const n = a.length, m = mean(a), h = tInv(0.975, n - 1) * sd(a) / Math.sqrt(n); return [m - h, m + h]; }
+  return { mean, sd, quant, median: a => quant(a, 0.5), shapiro, levene, student, welch, mannWhitney, chi2, ci95, normInv, tP2, fP, chiP };
+})();
+
+/* ============ DATOS REALES (catálogo SUNEDU de La Libertad, fichas HU06, Mini-IP) ============ */
+const UNIS = [{"id":"UCT","n":"Universidad Católica de Trujillo Benedicto XVI","g":"Privada","w":"https://uct.edu.pe"},{"id":"UCV","n":"Universidad César Vallejo","g":"Privada","w":"https://ucv.edu.pe"},{"id":"UNCA","n":"Universidad Nacional Ciro Alegría","g":"Pública","w":"https://unca.edu.pe"},{"id":"UNT","n":"Universidad Nacional de Trujillo","g":"Pública","w":"https://unitru.edu.pe"},{"id":"UPAO","n":"Universidad Privada Antenor Orrego","g":"Privada","w":"https://upao.edu.pe"},{"id":"UPN","n":"Universidad Privada del Norte","g":"Privada","w":"https://upn.edu.pe"},{"id":"UTP","n":"Universidad Tecnológica del Perú","g":"Privada","w":"https://utp.edu.pe"}];
+const CARR = [{"id":"k1","n":"Administración","f":"neg","d":5},{"id":"k2","n":"Administración Bancaria y Financiera","f":"neg","d":5},{"id":"k3","n":"Administración Turística","f":"neg","d":5},{"id":"k4","n":"Administración de Empresas","f":"neg","d":5},{"id":"k5","n":"Administración de Negocios","f":"neg","d":5},{"id":"k6","n":"Administración de Negocios Internacionales","f":"neg","d":5},{"id":"k7","n":"Administración en Turismo y Hotelería","f":"neg","d":5},{"id":"k8","n":"Administración y Gestión Comercial","f":"neg","d":5},{"id":"k9","n":"Administración y Marketing","f":"neg","d":5},{"id":"k10","n":"Administración y Negocios Internacionales","f":"neg","d":5},{"id":"k11","n":"Administración y Servicios Turísticos","f":"neg","d":5},{"id":"k12","n":"Antropología","f":"soc","d":5},{"id":"k13","n":"Arqueología","f":"soc","d":5},{"id":"k14","n":"Arquitectura","f":"art","d":5},{"id":"k15","n":"Arquitectura y Diseño de Interiores","f":"art","d":5},{"id":"k16","n":"Arquitectura y Urbanismo","f":"art","d":5},{"id":"k17","n":"Biología Pesquera","f":"nat","d":5},{"id":"k18","n":"Ciencia Política y Gobernabilidad","f":"der","d":5},{"id":"k19","n":"Ciencias Biológicas","f":"nat","d":5},{"id":"k20","n":"Ciencias de la Comunicación","f":"soc","d":5},{"id":"k21","n":"Ciencias del Deporte","f":"sal","d":5},{"id":"k22","n":"Comunicación Audiovisual en Medios Digitales","f":"soc","d":5},{"id":"k23","n":"Comunicación y Periodismo","f":"soc","d":5},{"id":"k24","n":"Comunicación y Publicidad","f":"soc","d":5},{"id":"k25","n":"Contabilidad","f":"neg","d":5},{"id":"k26","n":"Contabilidad Financiera","f":"neg","d":5},{"id":"k27","n":"Contabilidad y Finanzas","f":"neg","d":5},{"id":"k28","n":"Derecho","f":"der","d":5},{"id":"k29","n":"Economía","f":"neg","d":5},{"id":"k30","n":"Economía y Finanzas","f":"neg","d":5},{"id":"k31","n":"Economía y Negocios Internacionales","f":"neg","d":5},{"id":"k32","n":"Educación Especial","f":"edu","d":5},{"id":"k33","n":"Educación Física, Recreación y Deportes","f":"edu","d":5},{"id":"k34","n":"Educación Inicial","f":"edu","d":5},{"id":"k35","n":"Educación Primaria","f":"edu","d":5},{"id":"k36","n":"Educación Secundaria con Mención en: Ciencias Sociales","f":"edu","d":5},{"id":"k37","n":"Educación Secundaria con Mención en: Computación e Informática","f":"edu","d":5},{"id":"k38","n":"Educación Secundaria con Mención en: Filosofía, Psicología y Religión","f":"edu","d":5},{"id":"k39","n":"Educación Secundaria con Mención en: Lengua y Literatura","f":"edu","d":5},{"id":"k40","n":"Educación Secundaria con Mención en: Matemática y Física","f":"edu","d":5},{"id":"k41","n":"Educación Secundaria, Mención en: Ciencias Matemáticas","f":"edu","d":5},{"id":"k42","n":"Educación Secundaria, Mención en: Ciencias Naturales: Física, Química y Biología","f":"edu","d":5},{"id":"k43","n":"Educación Secundaria, Mención en: Filosofía, Psicología y Ciencias Sociales","f":"edu","d":5},{"id":"k44","n":"Educación Secundaria, Mención en: Historia y Geografía","f":"edu","d":5},{"id":"k45","n":"Educación Secundaria, Mención en: Idiomas: Inglés-Francés o Inglés-Alemán","f":"edu","d":5},{"id":"k46","n":"Educación Secundaria, Mención en: Lengua y Literatura","f":"edu","d":5},{"id":"k47","n":"Enfermería","f":"sal","d":5},{"id":"k48","n":"Estadística","f":"nat","d":5},{"id":"k49","n":"Estomatología","f":"sal","d":5},{"id":"k50","n":"Farmacia y Bioquímica","f":"sal","d":5},{"id":"k51","n":"Física","f":"nat","d":5},{"id":"k52","n":"Gastronomía y Gestión de Restaurantes","f":"neg","d":5},{"id":"k53","n":"Gestión Turística, Hotelería y Gastronomía","f":"neg","d":5},{"id":"k54","n":"Historia","f":"soc","d":5},{"id":"k55","n":"Ingeniería Agroindustrial","f":"ing","d":5},{"id":"k56","n":"Ingeniería Agronómica","f":"ing","d":5},{"id":"k57","n":"Ingeniería Agrícola","f":"ing","d":5},{"id":"k58","n":"Ingeniería Agrícola y Forestal","f":"ing","d":5},{"id":"k59","n":"Ingeniería Agrónoma","f":"ing","d":5},{"id":"k60","n":"Ingeniería Ambiental","f":"ing","d":5},{"id":"k61","n":"Ingeniería Civil","f":"ing","d":5},{"id":"k62","n":"Ingeniería Civil y Diseño Arquitectónico","f":"ing","d":5},{"id":"k63","n":"Ingeniería Electrónica","f":"ing","d":5},{"id":"k64","n":"Ingeniería Empresarial","f":"ing","d":5},{"id":"k65","n":"Ingeniería Geológica","f":"ing","d":5},{"id":"k66","n":"Ingeniería Industrial","f":"ing","d":5},{"id":"k67","n":"Ingeniería Informática","f":"ing","d":5},{"id":"k68","n":"Ingeniería Mecatrónica","f":"ing","d":5},{"id":"k69","n":"Ingeniería Mecánica","f":"ing","d":5},{"id":"k70","n":"Ingeniería Mecánica Eléctrica","f":"ing","d":5},{"id":"k71","n":"Ingeniería Mecánico Eléctrica","f":"ing","d":5},{"id":"k72","n":"Ingeniería Metalúrgica","f":"ing","d":5},{"id":"k73","n":"Ingeniería Química","f":"ing","d":5},{"id":"k74","n":"Ingeniería Zootecnista","f":"ing","d":5},{"id":"k75","n":"Ingeniería de Computación y Sistemas","f":"ing","d":5},{"id":"k76","n":"Ingeniería de Materiales","f":"ing","d":5},{"id":"k77","n":"Ingeniería de Minas","f":"ing","d":5},{"id":"k78","n":"Ingeniería de Sistemas","f":"ing","d":5},{"id":"k79","n":"Ingeniería de Sistemas Computacionales","f":"ing","d":5},{"id":"k80","n":"Ingeniería de Sistemas e Informática","f":"ing","d":5},{"id":"k81","n":"Ingeniería de Software","f":"ing","d":5},{"id":"k82","n":"Ingeniería de Telecomunicaciones y Redes","f":"ing","d":5},{"id":"k83","n":"Ingeniería en Industrias Alimentarias","f":"ing","d":5},{"id":"k84","n":"Ingeniería en Logística y Transporte","f":"ing","d":5},{"id":"k85","n":"Matemáticas","f":"nat","d":5},{"id":"k86","n":"Medicina","f":"sal","d":7},{"id":"k87","n":"Medicina Humana","f":"sal","d":7},{"id":"k88","n":"Medicina Veterinaria y Zootecnia","f":"sal","d":5},{"id":"k89","n":"Microbiología y Parasitología","f":"nat","d":5},{"id":"k90","n":"Nutrición","f":"sal","d":5},{"id":"k91","n":"Obstetricia","f":"sal","d":5},{"id":"k92","n":"Psicología","f":"soc","d":5},{"id":"k93","n":"Teología","f":"soc","d":5},{"id":"k94","n":"Trabajo Social","f":"soc","d":5},{"id":"k95","n":"Traducción e Interpretación","f":"soc","d":5},{"id":"k96","n":"Turismo","f":"neg","d":5}];
+const OFFERS = [{"u":"UCT","c":"k1","s":"Trujillo · local SL03","url":"https://uct.edu.pe/administracion/"},{"u":"UCT","c":"k1","s":"Trujillo · local SL01","url":"https://uct.edu.pe/administracion/"},{"u":"UCT","c":"k3","s":"Trujillo · local SL01","url":"https://uct.edu.pe/administracion-turistica/"},{"u":"UCT","c":"k20","s":"Trujillo · local SL01","url":"https://admision.uct.edu.pe/carreras-pregrado/descargar-malla/CIENCIAS%20DE%20LA%20COMUNICACI%C3%93N"},{"u":"UCT","c":"k25","s":"Trujillo · local SL03","url":"https://uct.edu.pe/contabilidad/"},{"u":"UCT","c":"k25","s":"Trujillo · local SL01","url":"https://uct.edu.pe/contabilidad/"},{"u":"UCT","c":"k28","s":"Trujillo · local SL01","url":"https://uct.edu.pe/derecho/"},{"u":"UCT","c":"k32","s":"Trujillo · local SL01","url":"https://uct.edu.pe/educacion-especial/"},{"u":"UCT","c":"k33","s":"Trujillo · local SL01","url":"https://admision.uct.edu.pe/carreras-pregrado/descargar-malla/EDUCACI%C3%93N%20F%C3%8DSICA%2C%20RECREACI%C3%93N%20Y%20DEPORTES"},{"u":"UCT","c":"k34","s":"Trujillo · local SL03","url":"https://admision.uct.edu.pe/carreras-pregrado/descargar-malla/EDUCACI%C3%93N%20INICIAL"},{"u":"UCT","c":"k34","s":"Trujillo · local SL01","url":"https://admision.uct.edu.pe/carreras-pregrado/descargar-malla/EDUCACI%C3%93N%20INICIAL"},{"u":"UCT","c":"k35","s":"Trujillo · local SL03","url":"https://admision.uct.edu.pe/carreras-pregrado/descargar-malla/EDUCACI%C3%93N%20PRIMARIA"},{"u":"UCT","c":"k35","s":"Trujillo · local SL01","url":"https://admision.uct.edu.pe/carreras-pregrado/descargar-malla/EDUCACI%C3%93N%20PRIMARIA"},{"u":"UCT","c":"k36","s":"Trujillo · local SL03","url":"https://admision.uct.edu.pe/carreras-pregrado/descargar-malla/EDUCACI%C3%93N%20SECUNDARIA%20CON%20MENCI%C3%93N%20EN%20CIENCIAS%20SOCIALES%20SP"},{"u":"UCT","c":"k36","s":"Trujillo · local SL01","url":"https://admision.uct.edu.pe/carreras-pregrado/descargar-malla/EDUCACI%C3%93N%20SECUNDARIA%20CON%20MENCI%C3%93N%20EN%20CIENCIAS%20SOCIALES%20SP"},{"u":"UCT","c":"k37","s":"Trujillo · local SL03","url":"https://admision.uct.edu.pe/carreras-pregrado/descargar-malla/EDUCACI%C3%93N%20SECUNDARIA%20CON%20MENCI%C3%93N%20EN%20COMPUTACI%C3%93N%20E%20INFORM%C3%81TICA%20SP"},{"u":"UCT","c":"k37","s":"Trujillo · local SL01","url":"https://admision.uct.edu.pe/carreras-pregrado/descargar-malla/EDUCACI%C3%93N%20SECUNDARIA%20CON%20MENCI%C3%93N%20EN%20COMPUTACI%C3%93N%20E%20INFORM%C3%81TICA%20SP"},{"u":"UCT","c":"k38","s":"Trujillo · local SL03","url":"https://admision.uct.edu.pe/storage/docsPregrado/EDUCACI%C3%93N%20SECUNDARIA%20CON%20MENCI%C3%93N%20EN%20FILOSOF%C3%8DA%2C%20PSICOLOG%C3%8DA%20Y%20RELIGI%C3%93N%20SP.pdf"},{"u":"UCT","c":"k38","s":"Trujillo · local SL01","url":"https://admision.uct.edu.pe/storage/docsPregrado/EDUCACI%C3%93N%20SECUNDARIA%20CON%20MENCI%C3%93N%20EN%20FILOSOF%C3%8DA%2C%20PSICOLOG%C3%8DA%20Y%20RELIGI%C3%93N%20SP.pdf"},{"u":"UCT","c":"k39","s":"Trujillo · local SL03","url":"https://admision.uct.edu.pe/carreras-pregrado/descargar-malla/EDUCACI%C3%93N%20SECUNDARIA%20CON%20MENCI%C3%93N%20EN%20LENGUA%20Y%20LITERATURA%20SP"},{"u":"UCT","c":"k39","s":"Trujillo · local SL01","url":"https://admision.uct.edu.pe/carreras-pregrado/descargar-malla/EDUCACI%C3%93N%20SECUNDARIA%20CON%20MENCI%C3%93N%20EN%20LENGUA%20Y%20LITERATURA%20SP"},{"u":"UCT","c":"k40","s":"Trujillo · local SL03","url":"https://admision.uct.edu.pe/carreras-pregrado/descargar-malla/EDUCACI%C3%93N%20SECUNDARIA%20CON%20MENCI%C3%93N%20EN%20MATEM%C3%81TICA%20Y%20F%C3%8DSICA%20SP"},{"u":"UCT","c":"k40","s":"Trujillo · local SL01","url":"https://admision.uct.edu.pe/carreras-pregrado/descargar-malla/EDUCACI%C3%93N%20SECUNDARIA%20CON%20MENCI%C3%93N%20EN%20MATEM%C3%81TICA%20Y%20F%C3%8DSICA%20SP"},{"u":"UCT","c":"k60","s":"Trujillo · local SL01","url":"https://admision.uct.edu.pe/carreras-pregrado/descargar-malla/INGENIER%C3%8DA%20AMBIENTAL"},{"u":"UCT","c":"k61","s":"Trujillo · local SL01","url":"https://admision.uct.edu.pe/carreras-pregrado/descargar-malla/INGENIER%C3%8DA%20CIVIL"},{"u":"UCT","c":"k77","s":"Trujillo · local SL01","url":"https://admision.uct.edu.pe/carreras-pregrado/descargar-malla/INGENIER%C3%8DA%20DE%20MINAS"},{"u":"UCT","c":"k66","s":"Trujillo · local SL01","url":"https://uct.edu.pe/ingenieria-industrial/"},{"u":"UCT","c":"k67","s":"Trujillo · local SL01","url":"https://admision.uct.edu.pe/carreras-pregrado/descargar-malla/INGENIER%C3%8DA%20INFORM%C3%81TICA"},{"u":"UCT","c":"k71","s":"Trujillo · local SL01","url":"https://uct.edu.pe/ingenieria-mecanico-electrica/"},{"u":"UCT","c":"k92","s":"Trujillo · local SL01","url":"https://uct.edu.pe/psicologia/"},{"u":"UCT","c":"k93","s":"Trujillo · local SL01","url":"https://uct.edu.pe/teologia/"},{"u":"UCV","c":"k4","s":"Chepén · local F06L01","url":"https://www.ucv.edu.pe/pregrado-presencial/administracion"},{"u":"UCV","c":"k4","s":"Trujillo · local SL01","url":"https://www.ucv.edu.pe/pregrado-presencial/administracion"},{"u":"UCV","c":"k7","s":"Trujillo · local SL01","url":"https://www.ucv.edu.pe/pregrado-presencial/administracion-turismo-y-hoteleria"},{"u":"UCV","c":"k9","s":"Trujillo · local SL01","url":"https://www.ucv.edu.pe/pregrado-presencial/administracion-y-marketing"},{"u":"UCV","c":"k10","s":"Trujillo · local SL01","url":"https://www.ucv.edu.pe/pregrado-presencial/administracion-negocios-internacionales"},{"u":"UCV","c":"k14","s":"Trujillo · local SL01","url":"https://www.ucv.edu.pe/pregrado-presencial/arquitectura"},{"u":"UCV","c":"k20","s":"Trujillo · local SL01","url":"https://www.ucv.edu.pe/pregrado-presencial/ciencias-de-la-comunicacion"},{"u":"UCV","c":"k21","s":"Trujillo · local SL02","url":"https://www.ucv.edu.pe/pregrado-presencial/ciencias-del-deporte"},{"u":"UCV","c":"k21","s":"Trujillo · local SL01","url":"https://www.ucv.edu.pe/pregrado-presencial/ciencias-del-deporte"},{"u":"UCV","c":"k25","s":"Chepén · local F06L01","url":"https://www.ucv.edu.pe/pregrado-presencial/contabilidad"},{"u":"UCV","c":"k25","s":"Trujillo · local SL01","url":"https://www.ucv.edu.pe/pregrado-presencial/contabilidad"},{"u":"UCV","c":"k28","s":"Chepén · local F06L01","url":"https://www.ucv.edu.pe/pregrado-presencial/derecho"},{"u":"UCV","c":"k28","s":"Trujillo · local SL01","url":"https://www.ucv.edu.pe/pregrado-presencial/derecho"},{"u":"UCV","c":"k34","s":"Trujillo · local SL01","url":"https://www.ucv.edu.pe/pregrado-presencial/educacion-inicial"},{"u":"UCV","c":"k35","s":"Trujillo · local SL01","url":"https://www.ucv.edu.pe/pregrado-presencial/educacion-primaria"},{"u":"UCV","c":"k47","s":"Trujillo · local SL04","url":"https://www.ucv.edu.pe/pregrado-presencial/enfermeria"},{"u":"UCV","c":"k47","s":"Trujillo · local SL01","url":"https://www.ucv.edu.pe/pregrado-presencial/enfermeria"},{"u":"UCV","c":"k55","s":"Trujillo · local SL05","url":"https://www.ucv.edu.pe/pregrado-presencial/ingenieria-agroindustrial"},{"u":"UCV","c":"k55","s":"Trujillo · local SL01","url":"https://www.ucv.edu.pe/pregrado-presencial/ingenieria-agroindustrial"},{"u":"UCV","c":"k60","s":"Trujillo · local SL05","url":"https://www.ucv.edu.pe/pregrado-presencial/ingenieria-ambiental"},{"u":"UCV","c":"k60","s":"Trujillo · local SL01","url":"https://www.ucv.edu.pe/pregrado-presencial/ingenieria-ambiental"},{"u":"UCV","c":"k61","s":"Trujillo · local SL05","url":"https://www.ucv.edu.pe/pregrado-presencial/ingenieria-civil"},{"u":"UCV","c":"k61","s":"Trujillo · local SL01","url":"https://www.ucv.edu.pe/pregrado-presencial/ingenieria-civil"},{"u":"UCV","c":"k78","s":"Trujillo · local SL05","url":"https://www.ucv.edu.pe/pregrado-presencial/ingenieria-de-sistemas"},{"u":"UCV","c":"k78","s":"Trujillo · local SL01","url":"https://www.ucv.edu.pe/pregrado-presencial/ingenieria-de-sistemas"},{"u":"UCV","c":"k66","s":"Chepén · local F06L01","url":"https://www.ucv.edu.pe/pregrado-presencial/ingenieria-industrial"},{"u":"UCV","c":"k66","s":"Trujillo · local SL05","url":"https://www.ucv.edu.pe/pregrado-presencial/ingenieria-industrial"},{"u":"UCV","c":"k66","s":"Trujillo · local SL01","url":"https://www.ucv.edu.pe/pregrado-presencial/ingenieria-industrial"},{"u":"UCV","c":"k70","s":"Trujillo · local SL05","url":"https://www.ucv.edu.pe/pregrado-presencial/ingenieria-mecanica-electrica"},{"u":"UCV","c":"k70","s":"Trujillo · local SL01","url":"https://www.ucv.edu.pe/pregrado-presencial/ingenieria-mecanica-electrica"},{"u":"UCV","c":"k86","s":"Trujillo · local SL04","url":"https://www.ucv.edu.pe/pregrado-presencial/medicina"},{"u":"UCV","c":"k86","s":"Trujillo · local SL01","url":"https://www.ucv.edu.pe/pregrado-presencial/medicina"},{"u":"UCV","c":"k90","s":"Trujillo · local SL04","url":"https://www.ucv.edu.pe/pregrado-presencial/nutricion"},{"u":"UCV","c":"k90","s":"Trujillo · local SL01","url":"https://www.ucv.edu.pe/pregrado-presencial/nutricion"},{"u":"UCV","c":"k92","s":"Trujillo · local SL01","url":"https://www.ucv.edu.pe/pregrado-presencial/psicologia"},{"u":"UCV","c":"k95","s":"Trujillo · local SL01","url":"https://www.ucv.edu.pe/pregrado-presencial/traduccion-e-interpretacion"},{"u":"UNCA","c":"k53","s":"Sánchez Carrión · local SL02","url":"https://unca.edu.pe/gestion-turistica-hoteleria-y-gastronomia/"},{"u":"UNCA","c":"k53","s":"Sánchez Carrión · local SL01","url":"https://unca.edu.pe/gestion-turistica-hoteleria-y-gastronomia/"},{"u":"UNCA","c":"k58","s":"Sánchez Carrión · local SL02","url":"https://unca.edu.pe/ingenieria-agricola-y-forestal/"},{"u":"UNCA","c":"k58","s":"Sánchez Carrión · local SL01","url":"https://unca.edu.pe/ingenieria-agricola-y-forestal/"},{"u":"UNCA","c":"k62","s":"Sánchez Carrión · local SL02","url":"https://unca.edu.pe/ingenieria-civil-y-diseno-arquitectonico/"},{"u":"UNCA","c":"k62","s":"Sánchez Carrión · local SL01","url":"https://unca.edu.pe/ingenieria-civil-y-diseno-arquitectonico/"},{"u":"UNT","c":"k1","s":"Sánchez Carrión · local F02L01","url":"https://www.ffccee.unitru.edu.pe/index.php/carrera-de-administracion.html"},{"u":"UNT","c":"k1","s":"Pacasmayo · local F01L01","url":"https://www.ffccee.unitru.edu.pe/index.php/carrera-de-administracion.html"},{"u":"UNT","c":"k1","s":"Trujillo · local SL01","url":"https://www.ffccee.unitru.edu.pe/index.php/carrera-de-administracion.html"},{"u":"UNT","c":"k12","s":"Trujillo · local SL01","url":"https://www.admisionunt.info/carreraDetalle/02"},{"u":"UNT","c":"k13","s":"Trujillo · local SL01","url":"https://www.admisionunt.info/carreraDetalle/03"},{"u":"UNT","c":"k16","s":"Trujillo · local SL01","url":"https://facing.unitru.edu.pe/arquitectura-y-urbanismo"},{"u":"UNT","c":"k17","s":"Trujillo · local SL04","url":"https://facbio.unitru.edu.pe/index.php/e-a-de-biologia-pesquera/"},{"u":"UNT","c":"k18","s":"Trujillo · local SL01","url":"https://cienciapolitica.unitru.edu.pe/"},{"u":"UNT","c":"k19","s":"Trujillo · local SL01","url":"https://facbio.unitru.edu.pe/index.php/e-a-de-ciencias-biologicas/"},{"u":"UNT","c":"k20","s":"Trujillo · local SL01","url":"https://facedu.unitru.edu.pe/ciencias_computacion/"},{"u":"UNT","c":"k27","s":"Pacasmayo · local F01L01","url":"https://www.ffccee.unitru.edu.pe/index.php/carrera-de-contabilidad.html"},{"u":"UNT","c":"k27","s":"Trujillo · local SL01","url":"https://www.ffccee.unitru.edu.pe/index.php/carrera-de-contabilidad.html"},{"u":"UNT","c":"k28","s":"Trujillo · local SL01","url":"https://facder.unitru.edu.pe/escuela-derecho/"},{"u":"UNT","c":"k29","s":"Trujillo · local SL01","url":"https://www.ffccee.unitru.edu.pe/index.php/carrera-de-economia.html"},{"u":"UNT","c":"k34","s":"Trujillo · local SL01","url":"https://facedu.unitru.edu.pe/educacion_inicial/"},{"u":"UNT","c":"k35","s":"Trujillo · local SL01","url":"https://edu-primaria.unitru.edu.pe/"},{"u":"UNT","c":"k41","s":"Trujillo · local SL01","url":"https://facedu.unitru.edu.pe/educacion_secundaria_mencion_cienciasmatematicas/"},{"u":"UNT","c":"k42","s":"Trujillo · local SL01","url":"https://facedu.unitru.edu.pe/educacion_secundaria_mencion_cienciasnaturales_fisicaquimicabiologia/"},{"u":"UNT","c":"k43","s":"Trujillo · local SL01","url":"https://facedu.unitru.edu.pe/educacion_secundaria_mencion_filosfiapsicologiacienciassociales/"},{"u":"UNT","c":"k44","s":"Trujillo · local SL01","url":"https://facedu.unitru.edu.pe/educacion_secundaria_mencion_historiageografia/"},{"u":"UNT","c":"k45","s":"Trujillo · local SL01","url":"https://facedu.unitru.edu.pe/educacion_secundaria_mencion_inglesfrances_inglesaleman/"},{"u":"UNT","c":"k46","s":"Trujillo · local SL01","url":"https://facedu.unitru.edu.pe/educacion_secundaria_mencion_lengualiteratura/"},{"u":"UNT","c":"k47","s":"Sánchez Carrión · local F02L01","url":"https://facenf.unitru.edu.pe/"},{"u":"UNT","c":"k47","s":"Pacasmayo · local F01L01","url":"https://facenf.unitru.edu.pe/"},{"u":"UNT","c":"k47","s":"Trujillo · local SL01","url":"https://facenf.unitru.edu.pe/"},{"u":"UNT","c":"k48","s":"Trujillo · local SL01","url":"https://estadistica.unitru.edu.pe/"},{"u":"UNT","c":"k49","s":"Trujillo · local SL03","url":"https://facest.unitru.edu.pe/escuela-de-estomatologia/"},{"u":"UNT","c":"k50","s":"Trujillo · local SL01","url":"https://facfar.unitru.edu.pe/escuela/"},{"u":"UNT","c":"k51","s":"Trujillo · local SL01","url":"https://www.admisionunt.info/carreraDetalle/12"},{"u":"UNT","c":"k54","s":"Trujillo · local SL01","url":"https://www.admisionunt.info/carreraDetalle/38"},{"u":"UNT","c":"k57","s":"Trujillo · local SL01","url":"https://facagro.unitru.edu.pe/ingenieria_agricola/"},{"u":"UNT","c":"k55","s":"Sánchez Carrión · local F02L01","url":"https://agroindustrial.unitru.edu.pe/"},{"u":"UNT","c":"k55","s":"Pacasmayo · local F01L01","url":"https://agroindustrial.unitru.edu.pe/"},{"u":"UNT","c":"k55","s":"Trujillo · local SL01","url":"https://agroindustrial.unitru.edu.pe/"},{"u":"UNT","c":"k56","s":"Santiago de Chuco · local F04L01","url":"https://facagro.unitru.edu.pe/agronomia/"},{"u":"UNT","c":"k56","s":"Pacasmayo · local F01L01","url":"https://facagro.unitru.edu.pe/agronomia/"},{"u":"UNT","c":"k56","s":"Trujillo · local SL01","url":"https://facagro.unitru.edu.pe/agronomia/"},{"u":"UNT","c":"k60","s":"Santiago de Chuco · local F04L01","url":"https://ambiental.unitru.edu.pe/"},{"u":"UNT","c":"k60","s":"Trujillo · local SL01","url":"https://ambiental.unitru.edu.pe/"},{"u":"UNT","c":"k61","s":"Trujillo · local SL01","url":"https://facing.unitru.edu.pe/ingenieria-civil"},{"u":"UNT","c":"k76","s":"Trujillo · local SL01","url":"https://www.facing.unitru.edu.pe/ingenieria-de-materiales2"},{"u":"UNT","c":"k77","s":"Sánchez Carrión · local F02L01","url":"https://facing.unitru.edu.pe/ingenieria-de-minas"},{"u":"UNT","c":"k77","s":"Trujillo · local SL01","url":"https://facing.unitru.edu.pe/ingenieria-de-minas"},{"u":"UNT","c":"k78","s":"Pacasmayo · local F01L01","url":"https://facing.unitru.edu.pe/ingenieria-de-sistemas"},{"u":"UNT","c":"k78","s":"Trujillo · local SL01","url":"https://facing.unitru.edu.pe/ingenieria-de-sistemas"},{"u":"UNT","c":"k66","s":"Pacasmayo · local F01L01","url":"https://facing.unitru.edu.pe/ingenieria-industrial"},{"u":"UNT","c":"k66","s":"Trujillo · local SL01","url":"https://facing.unitru.edu.pe/ingenieria-industrial"},{"u":"UNT","c":"k67","s":"Pacasmayo · local F01L01","url":"https://www.inf.unitru.edu.pe/"},{"u":"UNT","c":"k67","s":"Trujillo · local SL01","url":"https://www.inf.unitru.edu.pe/"},{"u":"UNT","c":"k69","s":"Pacasmayo · local F01L01","url":"https://facing.unitru.edu.pe/ingenieria-mecanica"},{"u":"UNT","c":"k69","s":"Trujillo · local SL01","url":"https://facing.unitru.edu.pe/ingenieria-mecanica"},{"u":"UNT","c":"k68","s":"Trujillo · local SL01","url":"https://facing.unitru.edu.pe/ingenieria-mecatronica"},{"u":"UNT","c":"k72","s":"Trujillo · local SL01","url":"https://metalurgica.unitru.edu.pe/"},{"u":"UNT","c":"k73","s":"Trujillo · local SL01","url":"https://www.admisionunt.info/carreraDetalle/16"},{"u":"UNT","c":"k74","s":"Trujillo · local SL01","url":"https://facagro.unitru.edu.pe/zootecnia/"},{"u":"UNT","c":"k85","s":"Trujillo · local SL01","url":"https://matesc.unitru.edu.pe/"},{"u":"UNT","c":"k86","s":"Trujillo · local SL02","url":"https://facmed.unitru.edu.pe/"},{"u":"UNT","c":"k89","s":"Trujillo · local SL01","url":"https://facbio.unitru.edu.pe/index.php/e-a-de-microbiologia-y-parasitologia/"},{"u":"UNT","c":"k94","s":"Pacasmayo · local F01L01","url":"https://www.admisionunt.info/carreraDetalle/25"},{"u":"UNT","c":"k94","s":"Trujillo · local SL01","url":"https://www.admisionunt.info/carreraDetalle/25"},{"u":"UNT","c":"k96","s":"Trujillo · local SL01","url":"https://turismo.unitru.edu.pe/"},{"u":"UPAO","c":"k1","s":"Trujillo · local SL01","url":"https://upao.edu.pe/facultades/ciencias-economicas/administracion/"},{"u":"UPAO","c":"k14","s":"Trujillo · local SL01","url":"https://upao.edu.pe/facultades/arquitectura-urbanismo-artes/arquitectura/"},{"u":"UPAO","c":"k20","s":"Trujillo · local SL01","url":"https://upao.edu.pe/facultades/facultad-de-ciencias-de-la-comunicacion/comunicacion-y-medios-digitales/"},{"u":"UPAO","c":"k25","s":"Trujillo · local SL01","url":"https://upao.edu.pe/facultades/ciencias-economicas/contabilidad-y-finanzas/"},{"u":"UPAO","c":"k28","s":"Trujillo · local SL01","url":"https://upao.edu.pe/facultades/derecho-y-ciencias-politicas/derecho/"},{"u":"UPAO","c":"k30","s":"Trujillo · local SL01","url":"https://upao.edu.pe/facultades/ciencias-economicas/escuela-de-economia/"},{"u":"UPAO","c":"k31","s":"Trujillo · local SL01","url":"https://upao.edu.pe/facultades/ciencias-economicas/escuela-de-economia/"},{"u":"UPAO","c":"k34","s":"Trujillo · local SL01","url":"https://upao.edu.pe/facultades/educacion-y-humanidades/educacion-inicial/"},{"u":"UPAO","c":"k35","s":"Trujillo · local SL01","url":"https://upao.edu.pe/facultades/educacion-y-humanidades/"},{"u":"UPAO","c":"k47","s":"Trujillo · local SL01","url":"https://descubre.upao.edu.pe/enfermeria"},{"u":"UPAO","c":"k49","s":"Trujillo · local SL01","url":"https://descubre.upao.edu.pe/estomatologia/"},{"u":"UPAO","c":"k59","s":"Trujillo · local SL01","url":"https://upao.edu.pe/facultades/facultad-de-ciencias-agrarias/ingenieria-agronoma-y-agroexportacion/"},{"u":"UPAO","c":"k61","s":"Trujillo · local SL01","url":"https://upao.edu.pe/facultades/facultad-de-ingenieria/ing-civil/"},{"u":"UPAO","c":"k75","s":"Trujillo · local SL01","url":"https://upao.edu.pe/facultades/facultad-de-ingenieria/ingenieria-de-computacion-y-sistemas/"},{"u":"UPAO","c":"k81","s":"Trujillo · local SL01","url":"https://upao.edu.pe/facultades/facultad-de-ingenieria/"},{"u":"UPAO","c":"k82","s":"Trujillo · local SL01","url":"https://upao.edu.pe/facultades/facultad-de-ingenieria/"},{"u":"UPAO","c":"k63","s":"Trujillo · local SL01","url":"https://upao.edu.pe/facultades/facultad-de-ingenieria/ingenieria-electronica/"},{"u":"UPAO","c":"k83","s":"Trujillo · local SL01","url":"https://upao.edu.pe/facultades/facultad-de-ciencias-agrarias/"},{"u":"UPAO","c":"k66","s":"Trujillo · local SL01","url":"https://upao.edu.pe/facultades/facultad-de-ingenieria/ingenieria-industrial/"},{"u":"UPAO","c":"k87","s":"Trujillo · local SL01","url":"https://upao.edu.pe/facultades/facultad-de-medicina-humana/escuela-de-medicina-humana/"},{"u":"UPAO","c":"k88","s":"Trujillo · local SL01","url":"https://upao.edu.pe/facultades/facultad-de-ciencias-agrarias/medicina-veterinaria-y-zootecnia/"},{"u":"UPAO","c":"k91","s":"Trujillo · local SL01","url":"https://upao.edu.pe/facultades/ciencias-de-la-salud/escuela-profesional-de-obstetricia/"},{"u":"UPAO","c":"k92","s":"Trujillo · local SL01","url":"https://upao.edu.pe/facultades/facultad-de-medicina-humana/psicologia/"},{"u":"UPN","c":"k1","s":"Trujillo · local SL02","url":"https://admision.upn.edu.pe/carrera-administracion"},{"u":"UPN","c":"k1","s":"Trujillo · local SL01","url":"https://admision.upn.edu.pe/carrera-administracion"},{"u":"UPN","c":"k2","s":"Trujillo · local SL02","url":"https://www.upn.edu.pe/sites/default/files/brochure/ug-administracion-bancaria-y-financiera.pdf"},{"u":"UPN","c":"k8","s":"Trujillo · local SL02","url":"https://www.upn.edu.pe/carreras-gente-que-trabaja/administracion-gestion-comercial"},{"u":"UPN","c":"k8","s":"Trujillo · local SL01","url":"https://www.upn.edu.pe/carreras-gente-que-trabaja/administracion-gestion-comercial"},{"u":"UPN","c":"k9","s":"Trujillo · local SL02","url":"https://www.upn.edu.pe/pregrado/negocios/administracion-y-marketing"},{"u":"UPN","c":"k9","s":"Trujillo · local SL01","url":"https://www.upn.edu.pe/pregrado/negocios/administracion-y-marketing"},{"u":"UPN","c":"k10","s":"Trujillo · local SL02","url":"https://www.upn.edu.pe/pregrado/negocios/administracion-y-negocios-internacionales"},{"u":"UPN","c":"k10","s":"Trujillo · local SL01","url":"https://www.upn.edu.pe/pregrado/negocios/administracion-y-negocios-internacionales"},{"u":"UPN","c":"k11","s":"Trujillo · local SL02","url":"https://www.upn.edu.pe/pregrado/negocios/administracion-y-servicios-turisticos"},{"u":"UPN","c":"k11","s":"Trujillo · local SL03","url":"https://www.upn.edu.pe/pregrado/negocios/administracion-y-servicios-turisticos"},{"u":"UPN","c":"k11","s":"Trujillo · local SL01","url":"https://www.upn.edu.pe/pregrado/negocios/administracion-y-servicios-turisticos"},{"u":"UPN","c":"k15","s":"Trujillo · local SL02","url":"https://www.upn.edu.pe/carrera/arquitectura-y-diseno-de-interiores"},{"u":"UPN","c":"k15","s":"Trujillo · local SL01","url":"https://www.upn.edu.pe/carrera/arquitectura-y-diseno-de-interiores"},{"u":"UPN","c":"k16","s":"Trujillo · local SL02","url":"https://www.upn.edu.pe/pregrado/arquitectura-y-diseno/arquitectura-y-urbanismo"},{"u":"UPN","c":"k16","s":"Trujillo · local SL01","url":"https://www.upn.edu.pe/pregrado/arquitectura-y-diseno/arquitectura-y-urbanismo"},{"u":"UPN","c":"k22","s":"Trujillo · local SL01","url":"https://www.upn.edu.pe/pregrado/comunicaciones/comunicacion-audiovisual-en-medios-digitales"},{"u":"UPN","c":"k23","s":"Trujillo · local SL01","url":"https://www.upn.edu.pe/carrera/comunicacion-y-periodismo"},{"u":"UPN","c":"k24","s":"Trujillo · local SL01","url":"https://www.upn.edu.pe/carrera/comunicacion-y-publicidad"},{"u":"UPN","c":"k27","s":"Trujillo · local SL02","url":"https://www.upn.edu.pe/carrera/contabilidad-y-finanzas"},{"u":"UPN","c":"k27","s":"Trujillo · local SL01","url":"https://www.upn.edu.pe/carrera/contabilidad-y-finanzas"},{"u":"UPN","c":"k28","s":"Trujillo · local SL01","url":"https://www.upn.edu.pe/pregrado/derecho-y-ciencias-politicas/derecho"},{"u":"UPN","c":"k29","s":"Trujillo · local SL01","url":"https://www.upn.edu.pe/pregrado/negocios/economia"},{"u":"UPN","c":"k52","s":"Trujillo · local SL03","url":"https://www.upn.edu.pe/pregrado/negocios/gastronomia-y-gestion-de-restaurantes"},{"u":"UPN","c":"k52","s":"Trujillo · local SL01","url":"https://www.upn.edu.pe/pregrado/negocios/gastronomia-y-gestion-de-restaurantes"},{"u":"UPN","c":"k55","s":"Trujillo · local SL03","url":"https://www.upn.edu.pe/pregrado/ingenieria/ingenieria-agroindustrial"},{"u":"UPN","c":"k60","s":"Trujillo · local SL03","url":"https://www.upn.edu.pe/pregrado/ingenieria/ingenieria-ambiental"},{"u":"UPN","c":"k61","s":"Trujillo · local SL03","url":"https://www.upn.edu.pe/carrera/ingenieria-civil"},{"u":"UPN","c":"k77","s":"Trujillo · local SL03","url":"https://www.upn.edu.pe/carrera/ingenieria-de-minas"},{"u":"UPN","c":"k79","s":"Trujillo · local SL03","url":"https://www.upn.edu.pe/pregrado/ingenieria/ingenieria-de-sistemas-computacionales"},{"u":"UPN","c":"k63","s":"Trujillo · local SL03","url":"https://www.upn.edu.pe/pregrado/ingenieria/ingenieria-electronica"},{"u":"UPN","c":"k64","s":"Trujillo · local SL03","url":"https://www.upn.edu.pe/carrera/ingenieria-empresarial"},{"u":"UPN","c":"k84","s":"Trujillo · local SL03","url":"https://www.upn.edu.pe/sites/default/files/malla-curricular/carrera-ug-ingenieria-logistica-transporte.pdf"},{"u":"UPN","c":"k65","s":"Trujillo · local SL03","url":"https://www.upn.edu.pe/carrera/ingenieria-geologica"},{"u":"UPN","c":"k66","s":"Trujillo · local SL03","url":"https://www.upn.edu.pe/carrera/ingenieria-industrial"},{"u":"UPN","c":"k68","s":"Trujillo · local SL03","url":"https://www.upn.edu.pe/carrera/ingenieria-mecatronica"},{"u":"UPN","c":"k92","s":"Trujillo · local SL01","url":"https://www.upn.edu.pe/carrera/psicologia"},{"u":"UTP","c":"k4","s":"Trujillo · local F06L02","url":"https://www.utp.edu.pe/pregrado/facultad-de-negocios/administracion-de-empresas"},{"u":"UTP","c":"k5","s":"Trujillo · local F06L02","url":"https://www.utp.edu.pe/sites/default/files/Transparencia/Curriculas-pregrado-2026/P05%20-%20Administracio%CC%81n%20de%20Negocios%20-%20Semipresencial.pdf"},{"u":"UTP","c":"k6","s":"Trujillo · local F06L02","url":"https://www.utp.edu.pe/pregrado/facultad-de-negocios/administracion-de-negocios-internacionales"},{"u":"UTP","c":"k9","s":"Trujillo · local F06L02","url":"https://www.utp.edu.pe/pregrado/facultad-de-negocios/administracion-y-marketing"},{"u":"UTP","c":"k14","s":"Trujillo · local F06L02","url":"https://www.utp.edu.pe/pregrado/facultad-de-arquitectura/arquitectura"},{"u":"UTP","c":"k25","s":"Trujillo · local F06L02","url":"https://www.utp.edu.pe/pregrado/facultad-de-negocios/contabilidad"},{"u":"UTP","c":"k26","s":"Trujillo · local F06L02","url":"https://www.utp.edu.pe/sites/default/files/Transparencia/Curriculas-pregrado-2026/P14%20-%20Contabilidad%20Financiera%20-%20Semipresencial.pdf"},{"u":"UTP","c":"k28","s":"Trujillo · local F06L02","url":"https://www.utp.edu.pe/pregrado/facultad-de-derecho/derecho"},{"u":"UTP","c":"k61","s":"Trujillo · local F06L02","url":"https://www.utp.edu.pe/pregrado/facultad-de-ingenieria/ingenieria-civil"},{"u":"UTP","c":"k80","s":"Trujillo · local F06L02","url":"https://www.utp.edu.pe/pregrado/facultad-de-ingenieria/ingenieria-de-sistemas-e-informatica"},{"u":"UTP","c":"k66","s":"Trujillo · local F06L02","url":"https://www.utp.edu.pe/pregrado/facultad-de-ingenieria/ingenieria-industrial"},{"u":"UTP","c":"k92","s":"Trujillo · local F06L02","url":"https://www.utp.edu.pe/pregrado/facultad-de-psicologia/psicologia"}];
+const FICHAS = {"ing":{"que":"Diseñar, construir y mejorar sistemas, máquinas, obras y tecnología. Se usan la matemática y la ciencia para resolver problemas reales. Por ejemplo: programas y apps, puentes y edificios, o procesos de una fábrica.","cursos":"Matemática, física, química, programación, dibujo técnico y estadística. Después vienen cursos propios de cada ingeniería, como estructuras, circuitos o bases de datos.","donde":"Empresas de tecnología, constructoras, industrias, minería, consultoras y entidades del Estado. También se puede crear una empresa propia.","ponte":"https://ponteencarrera.minedu.gob.pe/pec-portal-web/inicio/donde-estudiar"},"sal":{"que":"Cuidar la salud de las personas: prevenir enfermedades, atender pacientes y ayudar a su recuperación. También incluye la salud de los animales, la nutrición y el deporte. Se necesita responsabilidad y buen trato con la gente.","cursos":"Biología, química, anatomía, fisiología, microbiología y farmacología. Durante la carrera se hacen prácticas en laboratorios y centros de salud.","donde":"Hospitales, clínicas, postas y centros de salud, laboratorios, farmacias, clínicas veterinarias y centros deportivos. También se puede atender en un consultorio propio.","ponte":"https://ponteencarrera.minedu.gob.pe/pec-portal-web/inicio/donde-estudiar"},"neg":{"que":"Organizar, administrar y hacer crecer empresas y negocios. Se maneja el dinero, las ventas, los clientes y los equipos de trabajo. También se analiza cómo funciona la economía.","cursos":"Matemática, contabilidad, economía, estadística, marketing, finanzas y administración. Muchas carreras incluyen cursos de emprendimiento.","donde":"Empresas privadas, bancos, estudios contables, entidades del Estado, empresas de turismo y de comercio exterior. También se puede iniciar un negocio propio.","ponte":"https://ponteencarrera.minedu.gob.pe/pec-portal-web/inicio/donde-estudiar"},"der":{"que":"Conocer las leyes y usarlas para defender derechos, resolver conflictos y buscar justicia. También se estudia cómo funciona el Estado y cómo se toman las decisiones públicas. Se lee, se habla y se argumenta mucho.","cursos":"Introducción al derecho, derecho civil, penal y constitucional, redacción jurídica, ciencia política y argumentación. Se hacen prácticas en juzgados o estudios de abogados.","donde":"Poder Judicial, Ministerio Público, estudios de abogados, empresas, municipalidades y ministerios. También en ONG y partidos políticos, o como abogado independiente.","ponte":"https://ponteencarrera.minedu.gob.pe/pec-portal-web/inicio/donde-estudiar"},"edu":{"que":"Enseñar y acompañar a niños, adolescentes o personas con necesidades especiales en su aprendizaje. Se preparan clases, se motiva a los estudiantes y se les ayuda a crecer. Se puede elegir un nivel (inicial, primaria o secundaria) o una especialidad.","cursos":"Pedagogía, psicología del aprendizaje, didáctica, comunicación y cursos de la especialidad elegida, como matemática o literatura. Se hacen prácticas en colegios durante la carrera.","donde":"Colegios públicos y privados, academias, institutos y centros para niños con necesidades especiales. También en el Estado y en ONG dedicadas a la educación.","ponte":"https://ponteencarrera.minedu.gob.pe/pec-portal-web/inicio/donde-estudiar"},"art":{"que":"Crear y diseñar espacios, objetos e imágenes combinando creatividad y técnica. Las ideas se dibujan, se convierten en planos y maquetas y luego en proyectos reales. Por ejemplo: diseñar un edificio, una casa por dentro o una imagen gráfica.","cursos":"Dibujo, taller de diseño, geometría, historia del arte y de la arquitectura, programas de diseño y construcción. Se aprende haciendo proyectos y maquetas.","donde":"Estudios de arquitectura y diseño, constructoras, inmobiliarias, agencias de publicidad, municipalidades y empresas. También se puede trabajar de forma independiente.","ponte":"https://ponteencarrera.minedu.gob.pe/pec-portal-web/inicio/donde-estudiar"},"soc":{"que":"Entender a las personas y a la sociedad: cómo piensan, se comunican y viven. Se investiga, se escribe y se ayuda a otros; por ejemplo, con apoyo psicológico, informando al público o estudiando la historia y las culturas.","cursos":"Psicología general, sociología, comunicación, historia, redacción, investigación y estadística. Los cursos cambian según la carrera.","donde":"Colegios, consultorios, medios de comunicación, agencias de publicidad, ONG, municipalidades, museos y centros de investigación. También en empresas, en áreas como recursos humanos o comunicación.","ponte":"https://ponteencarrera.minedu.gob.pe/pec-portal-web/inicio/donde-estudiar"},"nat":{"que":"Estudiar cómo funcionan la naturaleza, la vida y los números, y usar ese conocimiento para descubrir cosas nuevas. Se investiga, se hacen experimentos en laboratorio y se analizan datos.","cursos":"Matemática, física, química, biología, estadística y trabajo en laboratorio. Más adelante hay cursos de investigación y de análisis de datos.","donde":"Laboratorios, universidades y centros de investigación, empresas pesqueras, agrícolas y mineras, y entidades del Estado. También en consultoras que analizan datos.","ponte":"https://ponteencarrera.minedu.gob.pe/pec-portal-web/inicio/donde-estudiar"}};
+const ITEMS = [["R","Construir gabinetes para cocinas"],["I","Elaborar nueva medicina"],["A","Escribir libros u obras de teatro"],["S","Ayudar a personas con problemas personales o emocionales"],["E","Administrar un departamento dentro de una empresa grande"],["C","Instalar software en las computadoras de una red grande"],["R","Reparar electrodomésticos"],["I","Estudiar formas de reducir la contaminación del agua"],["A","Componer o hacer arreglos musicales"],["S","Dar orientación vocacional a las personas"],["E","Iniciar su propio negocio"],["C","Usar una calculadora"],["R","Ensamblar piezas electrónicas"],["I","Hacer experimentos químicos"],["A","Crear efectos especiales para películas"],["S","Dar terapia de rehabilitación"],["E","Negociar contratos de negocios"],["C","Llevar registros de envíos y recepciones"],["R","Manejar un camión para entregar paquetes a oficinas y casas"],["I","Examinar muestras de sangre con un microscopio"],["A","Pintar escenografías para obras de teatro"],["S","Hacer voluntariado en una organización sin fines de lucro"],["E","Promocionar una nueva línea de ropa"],["C","Hacer inventario de materiales con una computadora de mano"],["R","Revisar la calidad de las piezas antes de enviarlas"],["I","Desarrollar una forma de predecir mejor el clima"],["A","Escribir guiones para películas o programas de televisión"],["S","Enseñar en una clase de secundaria"],["E","Vender mercadería en una tienda por departamentos"],["C","Sellar, clasificar y repartir el correo de una organización"]];
+
+const DIMS = ['R', 'I', 'A', 'S', 'E', 'C'];
+const DM = {
+  R: { name: 'Realista', cls: 'Constructor', adj: 'práctico', act: 'Armar o reparar algo con mis manos', kw: ['armar', 'construir', 'reparar', 'arreglar', 'herramienta', 'máquina', 'maquina', 'motor', 'campo', 'deporte', 'manos', 'robot', 'mecánic', 'electr'] },
+  I: { name: 'Investigador', cls: 'Investigador', adj: 'analítico', act: 'Investigar cómo funciona algo', kw: ['investig', 'ciencia', 'mate', 'física', 'fisica', 'química', 'quimica', 'biolog', 'experiment', 'analiz', 'por qué', 'porque', 'resolver', 'problema', 'descubr'] },
+  A: { name: 'Artístico', cls: 'Creador', adj: 'creativo', act: 'Crear un diseño, video o canción', kw: ['dibuj', 'diseñ', 'arte', 'música', 'musica', 'pint', 'crear', 'escribir', 'video', 'foto', 'teatro', 'baile', 'creativ'] },
+  S: { name: 'Social', cls: 'Mentor', adj: 'social', act: 'Ayudar o enseñar a alguien', kw: ['explic', 'ayud', 'enseñ', 'compañer', 'amig', 'personas', 'gente', 'cuidar', 'escuchar', 'niños', 'apoyar', 'voluntar'] },
+  E: { name: 'Emprendedor', cls: 'Líder', adj: 'emprendedor', act: 'Organizar un grupo y liderarlo', kw: ['lider', 'líder', 'vender', 'negocio', 'emprend', 'convencer', 'dirigir', 'debat', 'ganar', 'empresa', 'proyecto', 'organizar evento'] },
+  C: { name: 'Convencional', cls: 'Organizador', adj: 'organizado', act: 'Planificar y ordenar todo al detalle', kw: ['orden', 'organiz', 'planific', 'excel', 'datos', 'número', 'numero', 'contab', 'registr', 'archiv', 'detalle', 'cuentas'] }
+};
+const FAMS = [
+  { id: 'ing', name: 'Ingeniería y tecnología', w: { R: .45, I: .4, C: .15 } },
+  { id: 'sal', name: 'Ciencias de la salud', w: { I: .4, S: .4, R: .2 } },
+  { id: 'neg', name: 'Negocios y economía', w: { E: .5, C: .4, S: .1 } },
+  { id: 'der', name: 'Derecho y ciencias políticas', w: { E: .45, S: .35, I: .2 } },
+  { id: 'edu', name: 'Educación', w: { S: .6, A: .2, C: .2 } },
+  { id: 'art', name: 'Arte, arquitectura y diseño', w: { A: .6, R: .25, I: .15 } },
+  { id: 'soc', name: 'Ciencias sociales y humanidades', w: { S: .45, A: .3, I: .25 } },
+  { id: 'nat', name: 'Ciencias naturales y exactas', w: { I: .6, R: .25, C: .15 } }
+];
+FAMS.forEach(f => { const fi = FICHAS[f.id]; f.desc = fi.que; f.cursos = fi.cursos; f.donde = fi.donde; f.ponte = fi.ponte; });
+const FAMBY = Object.fromEntries(FAMS.map(f => [f.id, f]));
+let CAREERS = CARR.map(c => ({ id: c.id, name: c.n, fam: c.f, dur: c.d, active: true }));
+const careerBy = id => CAREERS.find(c => c.id === id);
+const UNIBY = Object.fromEntries(UNIS.map(u => [u.id, u]));
+const offersOf = cid => OFFERS.filter(o => o.c === cid);
+const unisOf = cid => { const m = new Map(); offersOf(cid).forEach(o => { if (!m.has(o.u)) m.set(o.u, o); }); return [...m.values()]; };
+const LIK = ['Me disgusta mucho', 'Me disgusta', 'No estoy seguro', 'Me gusta', 'Me gusta mucho'];
+const SUS_ITEMS = [
+  'Creo que me gustaría utilizar este sistema con frecuencia.', 'Encontré el sistema innecesariamente complejo.', 'Pensé que el sistema era fácil de usar.',
+  'Creo que necesitaría el apoyo de una persona con conocimientos técnicos para poder utilizar este sistema.', 'Encontré que las diversas funciones de este sistema estaban bien integradas.',
+  'Pensé que había demasiada inconsistencia en este sistema.', 'Imagino que la mayoría de las personas aprendería a utilizar este sistema muy rápidamente.',
+  'Encontré el sistema muy difícil de utilizar.', 'Me sentí muy seguro al utilizar el sistema.', 'Necesité aprender muchas cosas antes de poder empezar a utilizar este sistema.'
+];
+const SUS_SHORT = ['1 Lo usaría con frecuencia', '2 Innecesariamente complejo (−)', '3 Fácil de usar', '4 Necesitaría apoyo técnico (−)', '5 Funciones bien integradas',
+  '6 Demasiada inconsistencia (−)', '7 Se aprende rápido', '8 Muy difícil de usar (−)', '9 Me sentí seguro', '10 Tuve que aprender mucho (−)'];
+const GROUPS = { pre: { name: 'Preuniversitarios', short: 'Pre', color: 'var(--pre)' }, uni: { name: 'Universitarios (1.º–3.º ciclo)', short: 'Uni', color: 'var(--uni)' } };
+const META = 30;
+const famScores = v => FAMS.map(f => { let s = 0; for (const k in f.w) s += f.w[k] * v[k]; return { id: f.id, pct: Math.round(s) }; }).sort((a, b) => b.pct - a.pct);
+const rankDims = v => DIMS.slice().sort((a, b) => v[b] - v[a]);
+const susScore = it => 2.5 * it.reduce((s, r, i) => s + (i % 2 === 0 ? r - 1 : 5 - r), 0);
+const adjective = s => s >= 85.5 ? ['Excelente', 'good'] : s >= 71.4 ? ['Bueno', 'good'] : s >= 50.9 ? ['Aceptable', 'warn'] : s >= 35.7 ? ['Pobre', 'bad'] : ['Muy pobre', 'bad'];
+const r5 = x => Math.max(0, Math.min(100, Math.round(x / 5) * 5));
+const dmy = d => d.slice(8) + '/' + d.slice(5, 7);
+
+/* ============ PARTICIPANTES DE EJEMPLO (generados para el prototipo) ============ */
+function seed() {
+  let t = 2026; const rnd = () => { t |= 0; t = t + 0x6D2B79F5 | 0; let r = Math.imul(t ^ t >>> 15, 1 | t); r = r + Math.imul(r ^ r >>> 7, 61 | r) ^ r; return ((r ^ r >>> 14) >>> 0) / 4294967296; };
+  const gauss = () => { let u = 0, v = 0; while (!u) u = rnd(); while (!v) v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+  const pick = a => a[Math.floor(rnd() * a.length)];
+  const days = Array.from({ length: 12 }, (_, i) => new Date(Date.UTC(2026, 10, 24 + i)).toISOString().slice(0, 10));
+  const out = []; const cnt = { pre: 0, uni: 0 };
+  const plan = [].concat(Array(26).fill('pre'), Array(28).fill('uni'));
+  plan.forEach((g, idx) => {
+    cnt[g]++; const code = (g === 'pre' ? 'P-' : 'U-') + String(cnt[g]).padStart(3, '0');
+    let age, grade, cur = null, uni = null;
+    if (g === 'pre') { grade = pick(['4.º de secundaria', '5.º de secundaria', '5.º de secundaria', 'Egresado', 'Egresado']); age = grade[0] === '4' ? 15 + Math.floor(rnd() * 2) : grade[0] === '5' ? 16 + Math.floor(rnd() * 2) : 17 + Math.floor(rnd() * 3); }
+    else { grade = pick(['1.º ciclo', '2.º ciclo', '3.º ciclo']); age = 17 + Math.floor(rnd() * 5); const of = pick(OFFERS); cur = of.c; uni = of.u; }
+    const base = {}; DIMS.forEach(k => base[k] = 48 + gauss() * 17);
+    if (cur && rnd() < 0.7) { const f = FAMBY[careerBy(cur).fam]; for (const k in f.w) base[k] += f.w[k] * 40; }
+    DIMS.forEach(k => base[k] = r5(base[k]));
+    const final = Object.assign({}, base); const props = 2 + Math.floor(rnd() * 3); let acc = 0;
+    for (let i = 0; i < props; i++) if (rnd() < 0.65) { acc++; const k = pick(DIMS); const d = pick([5, 10, 10, 15]) * (rnd() < 0.8 ? 1 : -1); final[k] = Math.max(base[k] - 20, Math.min(base[k] + 20, Math.max(0, Math.min(100, final[k] + d)))); }
+    const fs = famScores(final);
+    const lat = (g === 'pre' ? 69 : 76) + gauss() * 12;
+    const items = Array.from({ length: 10 }, (_, k) => Math.max(1, Math.min(5, Math.round(k % 2 === 0 ? 1 + 4 * lat / 100 + gauss() * 0.7 : 5 - 4 * lat / 100 + gauss() * 0.7))));
+    const invalid = (g === 'pre' && (idx === 7 || idx === 19)) || (g === 'uni' && idx === 40);
+    const expFam = fs[rnd() < 0.7 ? 0 : 1].id;
+    const pool = CAREERS.filter(c => c.fam === expFam);
+    const explored = (pool.length ? pick(pool) : pick(CAREERS)).id;
+    out.push({
+      code, group: g, age, grade, minor: age < 18, inst: rnd() < (g === 'pre' ? 0.55 : 0.4) ? 'Pública' : 'Privada', prev: rnd() < (g === 'pre' ? 0.35 : 0.5) ? 'Sí' : 'No',
+      cur, uni, date: pick(days), dur: Math.max(8, Math.round((g === 'pre' ? 15 : 13) + gauss() * 3)),
+      base, final, props, acc, top3: fs.slice(0, 3), explored,
+      sus: invalid ? null : items, susScore: invalid ? null : susScore(items), useful: invalid ? null : Math.max(1, Math.min(5, Math.round(1 + 4 * lat / 100 + gauss() * 0.8))),
+      valid: !invalid, note: invalid ? 'SUS incompleto' : ''
+    });
+  });
+  return out.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+}
+let DB = seed();
+
+/* ============ ESTADO ============ */
+const S = { mode: 'part', view: 'welcome', admin: false, tab: 'avance', f: { group: 'all', inst: 'all', prev: 'all', age: 'all' }, edit: null, confirmDel: null, flow: null };
+function newFlow() {
+  return { accepted: false, group: 'pre', age: 17, grade: '5.º de secundaria', inst: 'Pública', prev: 'No', uni: '', cur: '', offer: null, i: 0, ans: [],
+    base: null, vals: null, touched: false, stage: 0, chat: [], props: 0, acc: 0, explored: new Set(), showAll: false, sus: {}, useful: null, t0: Date.now(), last: null };
+}
+S.flow = newFlow();
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = (x, d = 1) => (x === null || x === undefined || isNaN(x)) ? '—' : Number(x).toFixed(d);
+const fp = p => isNaN(p) ? '—' : p < 0.001 ? '< .001' : p.toFixed(3).replace(/^0/, '');
+const nextCode = g => (g === 'pre' ? 'P-' : 'U-') + String(DB.filter(r => r.group === g).length + 1).padStart(3, '0');
+const ICON = {
+  arrow: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+  check: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>',
+  spark: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3l1.8 4.6L18 9l-4.2 1.4L12 15l-1.8-4.6L6 9l4.2-1.4z"/><path d="M18 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg>',
+  send: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 12l16-8-6 16-2.5-6.5z"/></svg>',
+  ext: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></svg>',
+  done: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>'
+};
+const dl = k => `<span class="dl dl-${k}" aria-hidden="true">${k}</span>`;
+
+/* ============ VISTAS DEL PARTICIPANTE ============ */
+const STEPS = ['Bienvenida', 'Consentimiento', 'Tus datos', 'Mini test', 'Tu perfil', 'Encuesta'];
+const stepsBar = on => `<ol class="steps" aria-label="Paso ${on + 1} de ${STEPS.length}: ${STEPS[on]}">${STEPS.map((s, i) => `<li class="${i === on ? 'on' : i < on ? 'done' : ''}"${i === on ? ' aria-current="step"' : ''}><span>${s}</span></li>`).join('')}</ol>`;
+function radarSVG(v, base, max = 250) {
+  const P = f => DIMS.map((k, i) => { const a = (-90 + i * 60) * Math.PI / 180, r = f(k) * 92; return (130 + r * Math.cos(a)).toFixed(1) + ',' + (130 + r * Math.sin(a)).toFixed(1); }).join(' ');
+  const lab = DIMS.map((k, i) => { const a = (-90 + i * 60) * Math.PI / 180; return `<text class="lbl" x="${(130 + 112 * Math.cos(a)).toFixed(1)}" y="${(130 + 112 * Math.sin(a)).toFixed(1)}" text-anchor="middle" dominant-baseline="middle">${k}</text>`; }).join('');
+  return `<svg class="viz" viewBox="0 0 260 260" style="max-width:${max}px" role="img" aria-label="Gráfico radial de las seis dimensiones RIASEC"><polygon points="${P(() => 1)}" style="fill:var(--surface-2);stroke:var(--line)"/><polygon points="${P(() => .66)}" style="fill:none;stroke:var(--line)"/><polygon points="${P(() => .33)}" style="fill:none;stroke:var(--line)"/>${base ? `<polygon points="${P(k => base[k] / 100)}" style="fill:none;stroke:var(--ink-3);stroke-width:1.5;stroke-dasharray:4 4"/>` : ''}<polygon points="${P(k => v[k] / 100)}" style="fill:var(--brand);fill-opacity:.18;stroke:var(--brand);stroke-width:2.2"/>${lab}</svg>`;
+}
+const V = {};
+V.welcome = () => `<div class="wrap">${stepsBar(0)}
+  <section class="welcome">
+    <div style="display:flex;flex-direction:column;gap:20px">
+      <span class="eyebrow">Orientación vocacional · Trujillo 2026</span>
+      <h1>Descubre qué carreras van contigo</h1>
+      <p class="lead">Responde 30 preguntas cortas sobre actividades, ajusta tu perfil con ayuda de una guía con IA y mira qué familias de carreras te convienen y dónde estudiarlas en La Libertad.</p>
+      <div class="actions"><button class="btn btn-primary" data-act="go" data-v="consent">Empezar ${ICON.arrow}</button><span class="muted small">Unos 15 minutos · anónimo · sin crear cuenta</span></div>
+    </div>
+    <figure class="figure" style="margin:0">${radarSVG({ R: 55, I: 75, A: 30, S: 35, E: 40, C: 60 }, null, 260)}<figcaption class="muted xs">Ejemplo de perfil de intereses (RIASEC)</figcaption></figure>
+  </section>
+  <section style="display:flex;flex-direction:column;gap:16px" aria-labelledby="como"><h2 id="como">Cómo funciona</h2>
+    <ol class="howto">
+      <li><strong>Das tu consentimiento</strong><span class="muted small">Participar es voluntario y puedes salir cuando quieras.</span></li>
+      <li><strong>Datos básicos</strong><span class="muted small">Etapa, edad y grado o ciclo. Recibes un código: nunca pedimos tu nombre.</span></li>
+      <li><strong>Test y perfil</strong><span class="muted small">Dices cuánto te gustan 30 actividades y ajustas tu perfil con la guía.</span></li>
+      <li><strong>Encuesta final</strong><span class="muted small">10 preguntas sobre qué tan fácil fue usar el sistema.</span></li>
+    </ol></section></div>`;
+
+V.consent = () => { const F = S.flow, ok = F.accepted; return `<div class="wrap narrow">${stepsBar(1)}
+  <section class="card">
+    <div style="display:flex;flex-direction:column;gap:8px"><h1>Antes de empezar</h1>
+    <p class="sub2">Somos estudiantes de Ingeniería de Sistemas e Inteligencia Artificial de la UPAO y estamos evaluando qué tan fácil de usar es este sistema.</p></div>
+    <ul class="list-check">
+      ${[['Es voluntario.', 'Puedes retirarte en cualquier momento sin dar explicaciones.'], ['Es anónimo.', 'Recibirás un código; no pedimos nombre ni DNI (Ley N.° 29733).'], ['Dura unos 15 minutos.', 'Usarás el sistema y al final responderás una encuesta corta.'], ['Es una orientación, no un diagnóstico.', 'El resultado te da ideas para explorar; la decisión siempre es tuya.']]
+      .map(x => `<li>${ICON.check}<span><strong>${x[0]}</strong> ${x[1]}</span></li>`).join('')}
+    </ul>
+    <label class="check" style="padding-top:16px;border-top:1px solid var(--line)"><input id="acc" type="checkbox" ${ok ? 'checked' : ''} data-act="accept"><span>Leí la información y <strong>acepto participar</strong> en este estudio.</span></label>
+    <div class="actions"><button class="btn btn-primary" data-act="go" data-v="data" ${ok ? '' : 'disabled'}>Continuar ${ICON.arrow}</button><button class="btn btn-link" data-act="go" data-v="welcome">No deseo participar</button></div>
+  </section></div>`; };
+
+V.data = () => { const F = S.flow, isPre = F.group === 'pre';
+  const opt = (k, v, l) => `<button type="button" class="opt" aria-pressed="${F[k] === v}" data-act="fset" data-k="${k}" data-v="${esc(v)}">${l || v}</button>`;
+  const unis = UNIS.filter(u => OFFERS.some(o => o.u === u.id));
+  const cars = F.uni ? [...new Set(OFFERS.filter(o => o.u === F.uni).map(o => o.c))].map(careerBy).filter(c => c && c.active).sort((a, b) => a.name.localeCompare(b.name, 'es')) : [];
+  const sedes = F.uni && F.cur ? OFFERS.map((o, i) => [o, i]).filter(([o]) => o.u === F.uni && o.c === F.cur) : [];
+  const ready = isPre || (F.cur && F.offer !== null);
+  return `<div class="wrap narrow">${stepsBar(2)}
+  <section class="card">
+    <div style="display:flex;flex-direction:column;gap:6px"><h1>Cuéntanos un poco de ti</h1><p class="muted">Solo datos generales. Nada que te identifique.</p></div>
+    <fieldset><legend class="legend">¿En qué etapa estás?</legend><div class="opts">${opt('group', 'pre', 'Preuniversitario (4.º, 5.º o egresado)')}${opt('group', 'uni', 'Universitario (1.º a 3.º ciclo)')}</div></fieldset>
+    <div class="row">
+      <div class="field" style="flex:0 1 140px"><label for="f-age">Edad</label><input id="f-age" class="input num" type="number" min="14" max="40" value="${esc(F.age)}" data-act="fage"></div>
+      <fieldset style="flex:1 1 320px"><legend class="legend">${isPre ? 'Grado' : 'Ciclo'}</legend><div class="opts">${(isPre ? ['4.º de secundaria', '5.º de secundaria', 'Egresado'] : ['1.º ciclo', '2.º ciclo', '3.º ciclo']).map(g => opt('grade', g)).join('')}</div></fieldset>
+    </div>
+    ${isPre ? '' : `<fieldset style="display:flex;flex-direction:column;gap:14px"><legend class="legend">¿Dónde estudias?</legend>
+      <p class="hint" style="margin-top:-6px">Universidades licenciadas de La Libertad, según SUNEDU.</p>
+      <div class="field"><label for="f-uni">Universidad</label><select id="f-uni" class="input" data-act="funi"><option value="">Elige tu universidad</option>${unis.map(u => `<option value="${u.id}" ${F.uni === u.id ? 'selected' : ''}>${esc(u.n)} (${u.id})</option>`).join('')}</select></div>
+      <div class="field"><label for="f-car">Carrera</label><select id="f-car" class="input" data-act="fcar" ${F.uni ? '' : 'disabled'}><option value="">${F.uni ? 'Elige tu carrera' : 'Primero elige tu universidad'}</option>${cars.map(c => `<option value="${c.id}" ${F.cur === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>
+      ${sedes.length > 1 ? `<div class="field"><label for="f-sede">Sede</label><select id="f-sede" class="input" data-act="fsede"><option value="">Elige tu sede</option>${sedes.map(([o, i]) => `<option value="${i}" ${F.offer === i ? 'selected' : ''}>${esc(o.s)}</option>`).join('')}</select></div>` : ''}
+    </fieldset>`}
+    <div class="row">
+      <fieldset><legend class="legend">Tu ${isPre ? 'colegio o academia' : 'universidad'} es</legend><div class="opts">${opt('inst', 'Pública')}${opt('inst', 'Privada')}</div></fieldset>
+      <fieldset><legend class="legend">¿Recibiste orientación vocacional antes?</legend><div class="opts">${opt('prev', 'Sí')}${opt('prev', 'No')}</div></fieldset>
+    </div>
+    <div class="codebox"><span class="small sub2">Tu código anónimo</span><b class="num">${nextCode(F.group)}</b></div>
+    <div class="actions"><button class="btn btn-primary" data-act="go" data-v="test" ${ready ? '' : 'disabled'}>${ready ? 'Ir al mini test ' + ICON.arrow : 'Completa tu universidad y carrera'}</button><button class="btn btn-link" data-act="go" data-v="consent">Volver</button></div>
+  </section></div>`; };
+
+V.test = () => { const F = S.flow, n = ITEMS.length, done = F.i >= n;
+  return `<div class="wrap narrow">${stepsBar(3)}
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px"><strong class="num">${done ? 'Test completo' : `Actividad ${F.i + 1} de ${n}`}</strong><span class="muted small">No hay respuestas buenas ni malas</span></div>
+    <div class="progress" role="progressbar" aria-label="Avance del test" aria-valuemin="0" aria-valuemax="${n}" aria-valuenow="${Math.min(F.i, n)}"><i style="width:${Math.round(Math.min(F.i, n) / n * 100)}%"></i></div></div>
+  ${done ? `<section class="card" style="align-items:center;text-align:center;padding-block:48px">
+      <span class="done-icon">${ICON.done}</span>
+      <h1>Test completado</h1><p class="sub2" style="max-width:48ch">Con tus respuestas armamos tu perfil de intereses. Ahora podrás revisarlo y ajustarlo con tu guía.</p>
+      <button class="btn btn-primary" data-act="tochar">Ver mi perfil ${ICON.arrow}</button></section>`
+    : `<section class="card">
+      <div style="display:flex;flex-direction:column;gap:6px"><span class="muted">¿Cuánto te gustaría…</span><h1 class="item-q" id="item-q">${esc(ITEMS[F.i][1])}?</h1></div>
+      <div class="likert" role="group" aria-labelledby="item-q">${LIK.map((l, k) => `<button type="button" data-act="ans" data-v="${k + 1}" aria-pressed="${F.ans[F.i] === k + 1}"><b>${k + 1}</b><span>${l}</span></button>`).join('')}</div>
+      <div class="actions" style="justify-content:space-between">
+        <button class="btn btn-ghost btn-sm" data-act="tback" ${F.i === 0 ? 'disabled' : ''}>Anterior</button>
+        <span class="demo">Atajo: teclas 1 a 5</span>
+        <button class="btn btn-link" data-act="tauto">Autocompletar (demo)</button>
+      </div></section>`}
+  <p class="demo">Ítems: O*NET Interest Profiler (Mini-IP), U.S. Department of Labor, CC BY 4.0.</p></div>`; };
+
+/* ---- perfil ---- */
+function charDyn() { const F = S.flow, v = F.vals, code = rankDims(v).slice(0, 3), fs = famScores(v); return { code, fs, top3: fs.slice(0, 3) }; }
+const todoHTML = () => { const F = S.flow, d = charDyn();
+  const m = [['Responde las 3 preguntas de la guía', F.stage >= 3], ['Ajusta al menos una dimensión', F.touched], ['Explora una carrera de ' + FAMBY[d.top3[0].id].name, F.explored.size > 0]];
+  return `<ul class="todo" aria-label="Pendientes">${m.map(x => `<li class="${x[1] ? 'ok' : ''}"><span class="box">${x[1] ? ICON.check : ''}</span><span>${esc(x[0])}</span></li>`).join('')}</ul>`; };
+const summaryHTML = () => { const F = S.flow, c = charDyn().code;
+  return `<div style="display:flex;flex-direction:column;gap:14px;min-width:0">
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><span class="eyebrow">Tu perfil</span>${c.map(dl).join('')}</div>
+    <h1 style="overflow-wrap:anywhere">${DM[c[0]].cls} ${DM[c[1]].adj}</h1>
+    <p class="sub2">Destacas en ${DM[c[0]].name}, ${DM[c[1]].name} y ${DM[c[2]].name}. Cada cambio que hagas actualiza tus familias sugeridas al instante.</p>
+    ${todoHTML()}</div>
+  <figure style="margin:0;display:flex;flex-direction:column;align-items:center;gap:6px">${radarSVG(F.vals, F.base, 240)}<figcaption class="muted xs">Punteado: tu test · Relleno: tu perfil actual</figcaption></figure>`; };
+const famsHTML = () => charDyn().top3.map((f, i) => { const F = FAMBY[f.id]; return `<article class="fam ${i === 0 ? 'top' : ''}">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="chip ${i === 0 ? 'chip-brand' : 'chip-mute'}">${i === 0 ? 'Mejor afinidad' : '#' + (i + 1)}</span><span class="fam-pct num">${f.pct}%</span></div>
+  <div class="meter" aria-hidden="true"><i style="width:${f.pct}%"></i></div>
+  <h3>${esc(F.name)}</h3><p class="small sub2">${esc(F.desc)}</p>
+  <details class="ficha"><summary>Ver ficha</summary><dl><div><dt>Cursos típicos</dt><dd>${esc(F.cursos)}</dd></div><div><dt>Dónde se trabaja</dt><dd>${esc(F.donde)}</dd></div><div><dd><a href="${esc(F.ponte)}" target="_blank" rel="noopener">Ingresos y demanda en Ponte en Carrera ${ICON.ext}</a></dd></div></dl></details>
+</article>`; }).join('');
+const careersHTML = () => { const F = S.flow, top = charDyn().top3[0].id;
+  const all = CAREERS.filter(c => c.fam === top && c.active).map(c => ({ c, u: unisOf(c.id) })).filter(x => x.u.length).sort((a, b) => b.u.length - a.u.length || a.c.name.localeCompare(b.c.name, 'es'));
+  const list = F.showAll ? all : all.slice(0, 5);
+  return `<div class="sec-head"><h2>Dónde estudiarlo en La Libertad</h2><span class="muted small">${esc(FAMBY[top].name)} · ${all.length} carreras · datos de SUNEDU</span></div>
+  <div class="careers">${list.map(({ c, u }) => `<div class="career"><div class="cinfo"><strong>${esc(c.name)}</strong><span class="muted small">${c.dur} años · ${u.length} ${u.length === 1 ? 'universidad' : 'universidades'}</span>
+    <div class="unis">${u.map(o => o.url ? `<a href="${esc(o.url)}" target="_blank" rel="noopener" title="${esc(UNIBY[o.u].n)} · web oficial">${o.u} ${ICON.ext}</a>` : `<a href="${esc(UNIBY[o.u].w)}" target="_blank" rel="noopener">${o.u} ${ICON.ext}</a>`).join('')}</div></div>
+    <div class="actions">${F.explored.has(c.id) ? '<span class="chip chip-good">Consultada</span>' : ''}<button class="btn btn-ghost btn-sm" data-act="explore" data-v="${c.id}">Preguntar a la guía</button></div></div>`).join('')}</div>
+  ${all.length > 5 ? `<div><button class="btn btn-link" data-act="showall">${F.showAll ? 'Ver menos' : `Ver las ${all.length} carreras`}</button></div>` : ''}`; };
+const deltaChip = k => { const d = S.flow.vals[k] - S.flow.base[k]; return d ? `<span class="chip ${d > 0 ? 'chip-good' : 'chip-warn'}">${d > 0 ? '+' : '−'}${Math.abs(d)}</span>` : ''; };
+
+V.char = () => { const F = S.flow;
+  return `<div class="char">
+  <main class="main">
+    ${stepsBar(4)}
+    <section class="card summary" id="d-sum" aria-label="Resumen de tu perfil">${summaryHTML()}</section>
+    <section style="display:flex;flex-direction:column;gap:12px" aria-labelledby="h-dims">
+      <div class="sec-head"><h2 id="h-dims">Tus dimensiones</h2><span class="muted small">Muévelas libremente · la guía solo propone cambios de hasta ±20</span></div>
+      <div class="dims">${DIMS.map(k => `<div class="dim"><div class="dim-top">${dl(k)}<label for="sl-${k}">${DM[k].name}</label><strong class="num" id="dv-${k}">${F.vals[k]}</strong></div><input id="sl-${k}" type="range" min="0" max="100" step="5" value="${F.vals[k]}" data-act="slide" data-k="${k}"><div style="display:flex;justify-content:space-between;align-items:center" class="muted xs"><span>Test: ${F.base[k]}</span><span id="dd-${k}">${deltaChip(k)}</span></div></div>`).join('')}</div>
+    </section>
+    <section style="display:flex;flex-direction:column;gap:12px" aria-labelledby="h-fams"><div class="sec-head"><h2 id="h-fams">Familias sugeridas</h2><span class="muted small">Afinidad según tu perfil actual</span></div><div class="fams" id="d-fams">${famsHTML()}</div></section>
+    <section style="display:flex;flex-direction:column;gap:12px" id="d-car">${careersHTML()}</section>
+    <div class="actions end"><button class="btn btn-primary" data-act="go" data-v="sus">Terminar y responder la encuesta ${ICON.arrow}</button></div>
+  </main>
+  <aside class="guide" id="ch-guide" aria-label="Guía Rumbo con IA">
+    <div class="g-head"><span class="g-mark">${ICON.spark}</span><div><strong style="font-family:var(--display)">Guía Rumbo</strong><div class="muted xs">Propone cambios; tú decides si los aplicas</div></div></div>
+    <div class="log" id="chat-log" aria-live="polite">${chatHTML()}</div>
+    <div id="chat-tools">${chatTools()}</div>
+    <div class="composer"><label for="chat-in" class="sr">Escribe a tu guía</label><input id="chat-in" class="input" placeholder="Escribe a tu guía…" autocomplete="off"><button type="button" data-act="chat-send" class="iconbtn" aria-label="Enviar">${ICON.send}</button></div>
+  </aside></div>`; };
+
+/* ---- guía (simulada: en el sistema real la genera Gemini con salida JSON) ---- */
+function aiSay(html) { S.flow.chat.push({ from: 'ai', html }); }
+function meSay(text) { S.flow.chat.push({ from: 'me', html: esc(text) }); }
+function classify(text) {
+  const t = text.toLowerCase(); let best = null, hits = 0;
+  DIMS.forEach(k => { const h = DM[k].kw.filter(w => t.includes(w)).length; if (h > hits) { hits = h; best = k; } });
+  if (!best) return null; const st = hits >= 3 ? ['fuerte', 15] : hits === 2 ? ['moderada', 10] : ['leve', 5];
+  return { dim: best, strength: st[0], delta: st[1], quote: text.length > 70 ? text.slice(0, 70) + '…' : text };
+}
+const clampG = (k, x) => Math.max(S.flow.base[k] - 20, Math.min(S.flow.base[k] + 20, Math.max(0, Math.min(100, x))));
+function propose(p) { const F = S.flow; F.props++; const from = F.vals[p.dim], to = clampG(p.dim, from + p.delta); F.chat.push({ from: 'prop', p: Object.assign(p, { from, to }), status: 'pending' }); }
+function startGuide() { const F = S.flow; F.chat = []; F.stage = 0;
+  aiSay(`Hola, ${F.code}. Tu test dio el código <strong>${rankDims(F.base).slice(0, 3).join('')}</strong>. Te haré 3 preguntas cortas para afinar tu perfil.`);
+  aiSay('<strong>1 de 3.</strong> ¿Qué curso o actividad disfrutas más y por qué?'); }
+function askQ2() { const F = S.flow, r = rankDims(F.vals), a = r[2], b = r[3]; F.stage = 2;
+  aiSay(`<strong>2 de 3.</strong> Tu tercera letra aún no está clara: <strong>${DM[a].name} (${F.vals[a]})</strong> o <strong>${DM[b].name} (${F.vals[b]})</strong>. Un sábado libre, ¿qué prefieres?`);
+  F.chat.push({ from: 'choice', opts: [a, b], open: true }); }
+function askQ3() { const F = S.flow; F.stage = 2.5; aiSay('<strong>3 de 3.</strong> Imagina tu trabajo ideal. ¿Con qué te ves la mayor parte del día?'); F.chat.push({ from: 'choice3', open: true }); }
+const Q3 = [['Con personas', 'S'], ['Con datos y números', 'C'], ['Con herramientas o máquinas', 'R'], ['Creando cosas nuevas', 'A'], ['Liderando proyectos', 'E'], ['Investigando', 'I']];
+function finishGuide() { const F = S.flow; F.stage = 3; const t = charDyn().top3;
+  aiSay(`Listo. Tu perfil quedó como <strong>${rankDims(F.vals).slice(0, 3).join('')}</strong> y tu mejor afinidad es <strong>${esc(FAMBY[t[0].id].name)}</strong> (${t[0].pct}%). Puedes seguir ajustándolo o preguntarme lo que quieras.`); }
+const whereText = c => { const u = unisOf(c.id); return u.length ? `En La Libertad se ofrece en ${u.map(o => `<a href="${esc(o.url || UNIBY[o.u].w)}" target="_blank" rel="noopener">${o.u}</a>`).join(', ')}.` : 'No se ofrece en La Libertad según el catálogo.'; };
+function freeAnswer(text) {
+  const t = text.toLowerCase(), F = S.flow, top = charDyn().top3;
+  const car = CAREERS.find(c => t.includes(c.name.toLowerCase())) || CAREERS.find(c => { const w = c.name.toLowerCase().split(' ').filter(x => x.length > 5); return w.length && w.every(x => t.includes(x.slice(0, 6))); });
+  const fam = FAMS.find(f => t.includes(f.name.toLowerCase().split(' ')[0].slice(0, 6)));
+  if (/compar/.test(t)) { const a = FAMBY[top[0].id], b = FAMBY[top[1].id]; return aiSay(`<strong>${esc(a.name)}</strong> (${top[0].pct}%) pesa más ${Object.keys(a.w).map(k => DM[k].name).join(', ')}. <strong>${esc(b.name)}</strong> (${top[1].pct}%) pesa ${Object.keys(b.w).map(k => DM[k].name).join(', ')}. La diferencia es de ${top[0].pct - top[1].pct} puntos.`); }
+  if (/d[oó]nde/.test(t)) { const c = car || CAREERS.find(c => c.fam === top[0].id); return aiSay(`<strong>${esc(c.name)}</strong> dura ${c.dur} años. ${whereText(c)}`); }
+  if (/por qu[eé]/.test(t)) { const f = FAMBY[top[0].id]; return aiSay(`Te sugiero ${esc(f.name)} porque combina ${Object.entries(f.w).map(([k, w]) => `${DM[k].name} (${F.vals[k]} × ${w})`).join(' + ')} = ${top[0].pct}%.`); }
+  if (/qu[eé] hace|de qu[eé] trata|qu[eé] es/.test(t) && (car || fam)) { const f = car ? FAMBY[car.fam] : fam; return aiSay(`${car ? '<strong>' + esc(car.name) + '</strong> es de la familia ' + esc(f.name) + '. ' : ''}${esc(f.desc)}`); }
+  const c = classify(text); if (c) { aiSay(`Eso suena a interés <strong>${DM[c.dim].name}</strong>.`); propose(c); return; }
+  aiSay('En la versión final esta respuesta la genera la IA con el catálogo y las fichas de Rumbo. Prueba con «¿Dónde estudio Derecho?» o «Compara mis dos primeras familias».');
+}
+function onUserText(text) { const F = S.flow; if (!text.trim()) return; meSay(text);
+  if (F.stage === 0) { F.stage = 1; const c = classify(text); if (c) { aiSay(`Gracias. Noté una señal de interés <strong>${DM[c.dim].name}</strong>.`); propose(c); } else { aiSay('No identifiqué un interés claro en tu respuesta, así que no cambio nada. Sigamos.'); askQ2(); } }
+  else if (F.stage >= 3 || F.stage === 1) freeAnswer(text);
+  else aiSay('Elige una de las opciones de arriba para seguir.');
+  refreshChat(); }
+const chatHTML = () => S.flow.chat.map((m, idx) => {
+  if (m.from === 'ai') return `<div class="msg">${m.html}</div>`;
+  if (m.from === 'me') return `<div class="msg me">${m.html}</div>`;
+  if (m.from === 'prop') { const p = m.p; return `<div class="prop"><span class="k">Propuesta de ajuste</span><div style="display:flex;align-items:center;gap:10px">${dl(p.dim)}<strong class="num" style="font-family:var(--display)">${DM[p.dim].name}: ${p.from} → ${p.to}</strong></div><span class="small sub2">Porque dijiste: «${esc(p.quote)}»</span><span class="muted xs">Evidencia ${p.strength}${p.to - p.from < p.delta ? ' · limitado por el tope de ±20' : ''}</span>${m.status === 'pending' ? `<div class="actions"><button class="btn btn-primary btn-sm" data-act="prop" data-v="${idx}" data-ok="1">Aplicar</button><button class="btn btn-ghost btn-sm" data-act="prop" data-v="${idx}" data-ok="0">Ahora no</button></div>` : `<span class="chip ${m.status === 'ok' ? 'chip-good' : 'chip-mute'}" style="align-self:flex-start">${m.status === 'ok' ? 'Aplicado' : 'No aplicado'}</span>`}</div>`; }
+  if (m.from === 'choice') return m.open ? `<div class="choices">${m.opts.map(k => `<button data-act="q2" data-v="${k}" data-i="${idx}">${DM[k].act}</button>`).join('')}</div>` : '';
+  if (m.from === 'choice3') return m.open ? `<div class="choices">${Q3.map(q => `<button data-act="q3" data-v="${q[1]}" data-i="${idx}">${q[0]}</button>`).join('')}</div>` : '';
+  return '';
+}).join('');
+const chatTools = () => { const F = S.flow;
+  const sug = F.stage === 0 ? ['Mate, pero también me gusta explicarle a mis compañeros cuando no entienden'] : F.stage >= 3 || F.stage === 1 ? ['Compara mis dos primeras familias', '¿Por qué me sugieres eso?', '¿Dónde estudio Psicología?', '¿Qué hace un arquitecto?'] : [];
+  return sug.length ? `<div class="quick">${sug.map(s => `<button type="button" data-act="say" data-v="${esc(s)}">${esc(s.length > 42 ? s.slice(0, 42) + '…' : s)}</button>`).join('')}</div>` : ''; };
+function refreshChat() { const log = $('#chat-log'); if (!log) return; log.innerHTML = chatHTML(); log.scrollTop = log.scrollHeight; $('#chat-tools').innerHTML = chatTools(); refreshChar(); }
+function refreshChar() { const F = S.flow; if (!$('#d-sum')) return;
+  $('#d-sum').innerHTML = summaryHTML(); $('#d-fams').innerHTML = famsHTML(); $('#d-car').innerHTML = careersHTML();
+  DIMS.forEach(k => { $('#dv-' + k).textContent = F.vals[k]; $('#dd-' + k).innerHTML = deltaChip(k); const sl = $('#sl-' + k); if (+sl.value !== F.vals[k]) sl.value = F.vals[k]; }); }
+
+V.sus = () => { const F = S.flow, n = Object.keys(F.sus).length, ok = n === 10 && F.useful;
+  const scale = (label, act, cur, extra = '') => `<div class="scale"><div class="dots" role="group" aria-label="${label}">${[1, 2, 3, 4, 5].map(v => `<button type="button" aria-label="${label}: ${v}" aria-pressed="${cur === v}" data-act="${act}" ${extra} data-v="${v}">${v}</button>`).join('')}</div>`;
+  return `<div class="wrap" style="max-width:920px">${stepsBar(5)}
+  <div class="sec-head"><div style="display:flex;flex-direction:column;gap:6px"><h1>¿Qué te pareció el sistema?</h1><p class="muted">Marca de 1 (totalmente en desacuerdo) a 5 (totalmente de acuerdo).</p></div><span class="chip chip-mute num">${n} de 10</span></div>
+  <section class="card" style="padding-block:8px;gap:0"><div class="sus-list">${SUS_ITEMS.map((t, i) => `<fieldset class="sus-row"><legend class="sr">Afirmación ${i + 1}</legend><span class="q"><strong class="muted" style="margin-right:6px">${i + 1}.</strong>${t}</span>${scale('Afirmación ' + (i + 1), 'sus', F.sus[i], `data-i="${i}"`)}<div class="ends"><span>En desacuerdo</span><span>De acuerdo</span></div></div></fieldset>`).join('')}</div></section>
+  <section class="card" style="padding-block:8px"><div class="sus-row"><span class="q"><strong>Para terminar:</strong> ¿qué tan útil te pareció tu resultado?</span>${scale('Utilidad del resultado', 'useful', F.useful)}<div class="ends"><span>Nada útil</span><span>Muy útil</span></div></div></div></section>
+  <div class="actions end"><button class="btn btn-link" data-act="susauto">Autocompletar (demo)</button><button class="btn btn-primary" data-act="sussend" ${ok ? '' : 'disabled'}>${ok ? 'Enviar respuestas' : `Faltan ${10 - n + (F.useful ? 0 : 1)} respuestas`}</button></div></div>`; };
+
+V.done = () => { const r = S.flow.last; return `<div class="wrap narrow"><section class="card" style="align-items:center;text-align:center;padding-block:52px">
+  <span class="done-icon">${ICON.done}</span>
+  <h1>Gracias por participar</h1><p class="sub2" style="max-width:52ch">Tus respuestas quedaron guardadas con el código <strong class="num">${r.code}</strong>. Recuerda: tu resultado es una orientación para explorar, no una decisión.</p>
+  <div class="actions" style="justify-content:center"><button class="btn btn-primary" data-act="nextp">Siguiente participante</button><button class="btn btn-ghost" data-act="mode" data-v="admin">Ver en el panel</button></div></section></div>`; };
+
+/* ============ PANEL DEL EVALUADOR ============ */
+const valid = () => DB.filter(r => r.valid);
+function filtered(ignoreGroup) { const f = S.f; return valid().filter(r => (ignoreGroup || f.group === 'all' || r.group === f.group) && (f.inst === 'all' || r.inst === f.inst) && (f.prev === 'all' || r.prev === f.prev) &&
+  (f.age === 'all' || (f.age === 'm' ? r.age < 18 : f.age === 'a' ? r.age >= 18 && r.age <= 20 : r.age >= 21))); }
+const legend = ss => `<div class="legend-row">${ss.map(s => `<span><i class="sw" style="background:${s.color}"></i>${esc(s.name)}</span>`).join('')}</div>`;
+const GSER = [{ key: 'pre', name: GROUPS.pre.name, color: 'var(--pre)' }, { key: 'uni', name: GROUPS.uni.name, color: 'var(--uni)' }];
+const activeSeries = () => S.f.group === 'all' ? GSER : GSER.filter(s => s.key === S.f.group);
+function niceMax(m) { if (m <= 0) return 1; const p = Math.pow(10, Math.floor(Math.log10(m))); const n = m / p; return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p; }
+function barTop(x, y, w, h, r) { r = Math.min(r, w / 2, h); return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`; }
+function vbars(cats, series, o = {}) {
+  const W = 640, H = o.h || 230, L = 34, R = 8, T = 14, B = 34, all = series.flatMap(s => s.values), max = o.max || niceMax(Math.max(1, ...all));
+  const cw = (W - L - R) / cats.length, n = series.length, gap = 2, bw = Math.max(4, Math.min(22, (cw * 0.72 - gap * (n - 1)) / n)), ph = H - T - B;
+  let g = ''; for (let i = 0; i <= 4; i++) { const v = max * i / 4, y = T + ph - ph * i / 4; g += `<line class="gl" x1="${L}" x2="${W - R}" y1="${y}" y2="${y}"/><text x="${L - 6}" y="${y + 4}" text-anchor="end">${o.fmt ? o.fmt(v) : Math.round(v * 10) / 10}</text>`; }
+  let b = ''; cats.forEach((c, i) => { const gx = L + i * cw + (cw - (bw * n + gap * (n - 1))) / 2;
+    series.forEach((s, j) => { const v = s.values[i] || 0, h = ph * v / max, x = gx + j * (bw + gap), y = T + ph - h; if (h > 0) b += `<path d="${barTop(x, y, bw, h, 3)}" style="fill:${s.color}" data-tip="${esc(s.name)} · ${esc(c)}: ${o.tip ? o.tip(v) : v}"/>`;
+      b += `<rect x="${x - 1}" y="${T}" width="${bw + 2}" height="${ph}" fill="transparent" data-tip="${esc(s.name)} · ${esc(c)}: ${o.tip ? o.tip(v) : v}"/>`; });
+    b += `<text x="${L + i * cw + cw / 2}" y="${H - B + 18}" text-anchor="middle">${esc(c)}</text>`; });
+  return `<svg class="viz" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.label || 'Gráfico de barras')}">${g}<line class="ax" x1="${L}" x2="${W - R}" y1="${T + ph}" y2="${T + ph}"/>${b}</svg>`;
+}
+function hbars(rows, series, o = {}) { const max = o.max || niceMax(Math.max(1, ...rows.flatMap(r => r.values)));
+  return `<div class="hb">${rows.map(r => `<span class="lab" title="${esc(r.label)}">${esc(r.label)}</span><div class="bars">${series.map((s, j) => `<div class="tr" data-tip="${esc(s.name)} · ${esc(r.label)}: ${o.tip ? o.tip(r.values[j], r, j) : r.values[j]}"><span class="b" style="width:${Math.max(0.5, (r.values[j] || 0) / max * 82)}%;background:${s.color}"></span><span class="val">${o.fmt ? o.fmt(r.values[j], r, j) : r.values[j]}</span></div>`).join('')}</div>`).join('')}</div>`; }
+function strip(groups) {
+  const W = 640, rowH = 78, T = 34, H = T + rowH * groups.length + 26, L = 118, R = 18, X = v => L + (W - L - R) * v / 100;
+  let s = ''; [0, 20, 40, 60, 80, 100].forEach(v => { s += `<line class="gl" x1="${X(v)}" x2="${X(v)}" y1="${T - 6}" y2="${H - 22}"/><text x="${X(v)}" y="${H - 6}" text-anchor="middle">${v}</text>`; });
+  [[50.9, 'Aceptable'], [71.4, 'Bueno'], [85.5, 'Excelente']].forEach(([v, l]) => { s += `<line x1="${X(v)}" x2="${X(v)}" y1="${T - 6}" y2="${H - 22}" style="stroke:var(--field);stroke-dasharray:4 4"/><text x="${X(v) + 4}" y="${T - 12}">${l} ≥ ${Math.round(v)}</text>`; });
+  groups.forEach((g, gi) => { const y0 = T + gi * rowH + rowH / 2, a = g.values; s += `<text class="lbl" x="${L - 12}" y="${y0 + 4}" text-anchor="end">${esc(g.short)} (n=${a.length})</text>`;
+    if (a.length >= 2) { const q1 = ST.quant(a, .25), q3 = ST.quant(a, .75), md = ST.median(a), m = ST.mean(a);
+      s += `<rect x="${X(q1)}" y="${y0 - 16}" width="${Math.max(1, X(q3) - X(q1))}" height="32" rx="5" style="fill:${g.color};fill-opacity:.14;stroke:${g.color}"/><line x1="${X(md)}" x2="${X(md)}" y1="${y0 - 16}" y2="${y0 + 16}" style="stroke:${g.color};stroke-width:2"/>`;
+      a.forEach((v, i) => { const jy = y0 + ((i * 37) % 23 - 11); s += `<circle cx="${X(v)}" cy="${jy}" r="4.5" style="fill:${g.color};stroke:var(--surface);stroke-width:1.5" data-tip="${esc(g.codes[i])} · SUS ${v.toFixed(1)}"/>`; });
+      s += `<path d="M${X(m)},${y0 - 24} l6,-8 h-12 z" style="fill:var(--ink)" data-tip="Media ${esc(g.short)}: ${m.toFixed(1)}"/><text x="${X(m)}" y="${y0 - 34}" text-anchor="middle" style="fill:var(--ink)">x̄ ${m.toFixed(1)}</text>`; } });
+  return `<svg class="viz" viewBox="0 0 ${W} ${H}" style="max-width:860px;margin-inline:auto" role="img" aria-label="Distribución de puntajes SUS por grupo">${s}</svg>`;
+}
+const filtersBar = (showGroup = true) => { const f = S.f, sel = (id, k, opts) => `<div class="field"><label for="${id}">${opts.label}</label><select id="${id}" class="input" data-act="filter" data-k="${k}">${opts.o.map(o => `<option value="${o[0]}" ${f[k] === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></div>`;
+  return `<div class="filters" role="group" aria-label="Filtros">${showGroup ? sel('fl-g', 'group', { label: 'Grupo', o: [['all', 'Ambos grupos'], ['pre', 'Preuniversitarios'], ['uni', 'Universitarios']] }) : ''}${sel('fl-i', 'inst', { label: 'Institución', o: [['all', 'Todas'], ['Pública', 'Pública'], ['Privada', 'Privada']] })}${sel('fl-p', 'prev', { label: 'Orientación previa', o: [['all', 'Todos'], ['Sí', 'Sí recibió'], ['No', 'No recibió']] })}${sel('fl-a', 'age', { label: 'Edad', o: [['all', 'Todas'], ['m', 'Menores de 18'], ['a', '18 a 20'], ['b', '21 o más']] })}<button class="btn btn-ghost btn-sm" data-act="freset">Limpiar</button><span class="muted num small" style="margin-left:auto;align-self:center">${filtered(!showGroup).length} evaluaciones</span></div>`; };
+
+const A = {};
+A.avance = () => { const v = valid(), cnt = g => v.filter(r => r.group === g).length, total = v.length, exc = DB.filter(r => !r.valid);
+  const dates = [...new Set(DB.map(r => r.date))].sort();
+  const gcard = g => { const c = cnt(g), pct = Math.min(100, c / META * 100), left = META - c;
+    return `<div class="panel"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2><i class="sw" style="background:${GROUPS[g].color}"></i>${GROUPS[g].name}</h2>${left <= 0 ? `<span class="chip chip-good">${ICON.check} Meta cumplida</span>` : `<span class="chip chip-warn">Faltan ${left}</span>`}</div>
+      <div style="display:flex;align-items:baseline;gap:8px"><span class="bignum num" style="font-size:40px">${c}</span><span class="muted">de ${META} válidas</span></div>
+      <div class="progress"><i style="width:${pct}%;background:${GROUPS[g].color}"></i></div>
+      <div class="muted small">${exc.filter(r => r.group === g).length} excluidas</div></div>`; };
+  return `<div class="panel"><div class="sec-head"><h2 style="font-size:20px">Avance hacia la meta</h2><span class="muted small">${cnt('pre') >= 30 && cnt('uni') >= 30 ? 'Meta cumplida en ambos grupos' : `Faltan ${Math.max(0, META - cnt('pre')) + Math.max(0, META - cnt('uni'))} evaluaciones para cerrar el estudio`}</span></div>
+    <div style="display:flex;align-items:baseline;gap:10px"><span class="bignum num" style="font-size:52px">${total}</span><span class="muted" style="font-size:17px">de 60 evaluaciones válidas</span></div>
+    <div class="track"><span style="width:${Math.min(cnt('pre'), META) / 60 * 100}%;background:var(--pre)" data-tip="Preuniversitarios: ${cnt('pre')}"></span><span style="width:${Math.min(cnt('uni'), META) / 60 * 100}%;background:var(--uni)" data-tip="Universitarios: ${cnt('uni')}"></span></div>${legend(GSER)}</div>
+  <div class="cols">${gcard('pre')}${gcard('uni')}</div>
+  <div class="kpis"><div class="kpi"><span class="l">Excluidas (incompletas)</span><span class="v num">${exc.length}</span></div><div class="kpi"><span class="l">Duración media</span><span class="v num">${fmt(ST.mean(v.map(r => r.dur)), 0)} min</span></div><div class="kpi"><span class="l">SUS medio (todos)</span><span class="v num">${fmt(ST.mean(v.map(r => r.susScore)))}</span></div><div class="kpi"><span class="l">Propuestas IA aceptadas</span><span class="v num">${fmt(v.reduce((s, r) => s + r.acc, 0) / v.reduce((s, r) => s + r.props, 0) * 100, 0)}%</span></div></div>
+  <div class="cols"><div class="panel"><div><h2>Evaluaciones por día</h2><div class="sub">Válidas, por grupo</div></div>${legend(GSER)}${vbars(dates.map(dmy), GSER.map(s => ({ name: s.name, color: s.color, values: dates.map(d => v.filter(r => r.date === d && r.group === s.key).length) })), { label: 'Evaluaciones por día y grupo' })}</div>
+  <div class="panel"><div><h2>Últimas sesiones</h2><div class="sub">Las más recientes primero</div></div><div class="tbl-wrap"><table><thead><tr><th>Código</th><th>Grupo</th><th>Fecha</th><th class="r">SUS</th><th>Mejor afinidad</th><th>Estado</th></tr></thead><tbody>${DB.slice().reverse().slice(0, 8).map(r => `<tr><td class="num">${r.code}</td><td><i class="sw" style="background:${GROUPS[r.group].color}"></i>${GROUPS[r.group].short}</td><td class="num">${dmy(r.date)}</td><td class="r num">${fmt(r.susScore)}</td><td>${esc(FAMBY[r.top3[0].id].name)}</td><td>${r.valid ? '<span class="chip chip-good">Válida</span>' : `<span class="chip chip-bad">${esc(r.note)}</span>`}</td></tr>`).join('')}</tbody></table></div></div></div>`; };
+
+A.vocacion = () => { const d = filtered(), ser = activeSeries(), by = g => d.filter(r => r.group === g);
+  const pctIn = (arr, fn) => arr.length ? arr.filter(fn).length / arr.length * 100 : 0;
+  const famRows = FAMS.map(f => ({ label: f.name, values: ser.map(s => pctIn(by(s.key), r => r.top3[0].id === f.id)), counts: ser.map(s => by(s.key).filter(r => r.top3[0].id === f.id).length) })).sort((a, b) => b.values.reduce((x, y) => x + y, 0) - a.values.reduce((x, y) => x + y, 0));
+  const carCount = {}; d.forEach(r => carCount[r.explored] = (carCount[r.explored] || 0) + 1);
+  const carRows = Object.entries(carCount).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([id, n]) => ({ label: careerBy(id)?.name || id, values: [n] }));
+  const unis = d.filter(r => r.group === 'uni' && r.cur), famOf = r => careerBy(r.cur)?.fam, coin1 = pctIn(unis, r => famOf(r) === r.top3[0].id), coin3 = pctIn(unis, r => r.top3.some(t => t.id === famOf(r)));
+  const meanChange = d.length ? ST.mean(d.map(r => DIMS.reduce((s, k) => s + Math.abs(r.final[k] - r.base[k]), 0))) : NaN;
+  return `${filtersBar(true)}
+  <div class="kpis"><div class="kpi"><span class="l">Evaluaciones en el filtro</span><span class="v num">${d.length}</span></div><div class="kpi"><span class="l">Carrera actual = mejor afinidad (uni)</span><span class="v num">${unis.length ? fmt(coin1, 0) + '%' : '—'}</span></div><div class="kpi"><span class="l">Carrera actual en el top 3 (uni)</span><span class="v num">${unis.length ? fmt(coin3, 0) + '%' : '—'}</span></div><div class="kpi"><span class="l">Cambio medio del perfil</span><span class="v num">${fmt(meanChange, 0)} pts</span></div></div>
+  <div class="panel"><div><h2>Familia con mejor afinidad</h2><div class="sub">% de participantes de cada grupo cuyo top 1 es esa familia</div></div>${legend(ser)}${d.length ? hbars(famRows, ser, { max: niceMax(Math.max(1, ...famRows.flatMap(r => r.values))), fmt: (v, r, j) => `${fmt(v, 0)}% (${r.counts[j]})`, tip: (v, r, j) => `${fmt(v, 0)}% · ${r.counts[j]} personas` }) : '<p class="muted">Sin datos con estos filtros.</p>'}</div>
+  <div class="cols"><div class="panel"><div><h2>Primera letra del código Holland</h2><div class="sub">Perfil final, número de participantes</div></div>${legend(ser)}${vbars(DIMS.map(k => k + ' · ' + DM[k].name.slice(0, 5) + '.'), ser.map(s => ({ name: s.name, color: s.color, values: DIMS.map(k => by(s.key).filter(r => rankDims(r.final)[0] === k).length) })), { label: 'Primera letra Holland por grupo' })}</div>
+  <div class="panel"><div><h2>Carreras más consultadas</h2><div class="sub">Carrera que cada participante consultó con la guía</div></div>${carRows.length ? hbars(carRows, [{ name: 'Participantes', color: 'var(--brand)' }]) : '<p class="muted">Sin datos.</p>'}</div></div>
+  <div class="panel"><div><h2>Perfil RIASEC medio</h2><div class="sub">Puntaje final promedio (0–100) por dimensión</div></div>${legend(ser)}${hbars(DIMS.map(k => ({ label: `${k} · ${DM[k].name}`, values: ser.map(s => by(s.key).length ? ST.mean(by(s.key).map(r => r.final[k])) : 0) })), ser, { max: 100, fmt: v => fmt(v, 1) })}</div>`; };
+
+A.sus = () => { const d = filtered(), ser = activeSeries(), by = g => d.filter(r => r.group === g);
+  const card = s => { const a = by(s.key).map(r => r.susScore); if (!a.length) return `<div class="panel"><h2>${s.name}</h2><p class="muted">Sin datos.</p></div>`; const m = ST.mean(a), adj = adjective(m);
+    return `<div class="panel"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2><i class="sw" style="background:${s.color}"></i>${s.name}</h2><span class="chip chip-${adj[1]}">${adj[0]}</span></div><div style="display:flex;align-items:baseline;gap:10px"><span class="bignum num" style="font-size:44px">${m.toFixed(1)}</span><span class="muted">SUS medio</span></div><div class="muted num small">DE ${fmt(ST.sd(a))} · mediana ${fmt(ST.median(a))} · n = ${a.length} · ${fmt(a.filter(x => x >= 68).length / a.length * 100, 0)}% sobre 68</div></div>`; };
+  const bins = Array.from({ length: 10 }, (_, i) => i * 10);
+  return `${filtersBar(true)}<div class="cols">${ser.map(card).join('')}</div>
+  <div class="panel"><div><h2>Distribución de puntajes</h2><div class="sub">Cada punto es un participante · caja = rango intercuartílico · ▼ = media · líneas punteadas = escala adjetival de Bangor et al.</div></div><div class="tbl-wrap">${strip(ser.map(s => ({ short: GROUPS[s.key].short, color: s.color, values: by(s.key).map(r => r.susScore), codes: by(s.key).map(r => r.code) })))}</div></div>
+  <div class="cols"><div class="panel"><div><h2>Histograma</h2><div class="sub">Participantes por rango de puntaje SUS</div></div>${legend(ser)}${vbars(bins.map(b => `${b}–${b + 10}`), ser.map(s => ({ name: s.name, color: s.color, values: bins.map(b => by(s.key).filter(r => r.susScore >= b && (r.susScore < b + 10 || (b === 90 && r.susScore === 100))).length) })), { label: 'Histograma SUS' })}</div>
+  <div class="panel"><div><h2>Promedio por ítem</h2><div class="sub">Escala 1–5 · en los ítems (−) un valor bajo es mejor</div></div>${legend(ser)}${hbars(SUS_SHORT.map((l, i) => ({ label: l, values: ser.map(s => by(s.key).length ? ST.mean(by(s.key).map(r => r.sus[i])) : 0) })), ser, { max: 5, fmt: v => fmt(v, 2) })}</div></div>
+  <div class="panel"><div><h2>Utilidad percibida del resultado</h2><div class="sub">Pregunta final (1–5), número de participantes</div></div>${legend(ser)}${vbars(['1', '2', '3', '4', '5'], ser.map(s => ({ name: s.name, color: s.color, values: [1, 2, 3, 4, 5].map(v => by(s.key).filter(r => r.useful === v).length) })), { label: 'Utilidad percibida', h: 200 })}</div>`; };
+
+A.reporte = () => { const d = filtered(true), g1 = d.filter(r => r.group === 'pre').map(r => r.susScore), g2 = d.filter(r => r.group === 'uni').map(r => r.susScore), enough = g1.length >= 4 && g2.length >= 4;
+  const desc = (name, a, color) => { if (a.length < 2) return `<tr><td>${name}</td><td class="r num">${a.length}</td><td colspan="6" class="muted">Datos insuficientes</td></tr>`; const ci = ST.ci95(a);
+    return `<tr><td><i class="sw" style="background:${color}"></i>${name}</td><td class="r num">${a.length}</td><td class="r num">${fmt(ST.mean(a), 2)}</td><td class="r num">${fmt(ST.sd(a), 2)}</td><td class="r num">${fmt(ST.median(a), 1)}</td><td class="r num">${fmt(Math.min(...a), 1)}</td><td class="r num">${fmt(Math.max(...a), 1)}</td><td class="r num">[${fmt(ci[0], 1)}; ${fmt(ci[1], 1)}]</td></tr>`; };
+  let tests = '<p class="muted">Se necesitan al menos 4 evaluaciones por grupo con los filtros actuales.</p>', concl = '';
+  if (enough) { const sw1 = ST.shapiro(g1), sw2 = ST.shapiro(g2), lv = ST.levene(g1, g2), st = ST.student(g1, g2), we = ST.welch(g1, g2), mw = ST.mannWhitney(g1, g2);
+    const normal = sw1 && sw2 && sw1.p > .05 && sw2.p > .05, eqv = lv.p > .05, pick = !normal ? 'mw' : eqv ? 'st' : 'we', chosen = { st, we, mw }[pick], rej = chosen.p < .05;
+    const absd = Math.abs(st.d), dlab = absd < .2 ? 'trivial' : absd < .5 ? 'pequeño' : absd < .8 ? 'mediano' : 'grande';
+    tests = `<div class="cols"><div class="tbl-wrap"><table><caption class="sr">Supuestos</caption><thead><tr><th>Supuesto</th><th>Grupo</th><th class="r">Estadístico</th><th class="r">p</th><th>Resultado</th></tr></thead><tbody>
+      <tr><td>Shapiro-Wilk</td><td>Pre</td><td class="r num">W = ${fmt(sw1.W, 3)}</td><td class="r num">${fp(sw1.p)}</td><td>${sw1.p > .05 ? '<span class="chip chip-good">Normal</span>' : '<span class="chip chip-warn">No normal</span>'}</td></tr>
+      <tr><td>Shapiro-Wilk</td><td>Uni</td><td class="r num">W = ${fmt(sw2.W, 3)}</td><td class="r num">${fp(sw2.p)}</td><td>${sw2.p > .05 ? '<span class="chip chip-good">Normal</span>' : '<span class="chip chip-warn">No normal</span>'}</td></tr>
+      <tr><td>Levene</td><td>Ambos</td><td class="r num">F(1, ${lv.df2}) = ${fmt(lv.F, 3)}</td><td class="r num">${fp(lv.p)}</td><td>${eqv ? '<span class="chip chip-good">Varianzas iguales</span>' : '<span class="chip chip-warn">Varianzas distintas</span>'}</td></tr></tbody></table></div>
+      <div class="tbl-wrap"><table><caption class="sr">Pruebas de comparación</caption><thead><tr><th>Prueba</th><th class="r">Estadístico</th><th class="r">gl</th><th class="r">p</th><th class="r">Efecto</th></tr></thead><tbody>
+      <tr class="${pick === 'st' ? 'hl' : ''}"><td>t de Student ${pick === 'st' ? '<span class="chip chip-brand">Indicada</span>' : ''}</td><td class="r num">t = ${fmt(st.t, 3)}</td><td class="r num">${st.df}</td><td class="r num">${fp(st.p)}</td><td class="r num">d = ${fmt(st.d, 2)}</td></tr>
+      <tr class="${pick === 'we' ? 'hl' : ''}"><td>t de Welch ${pick === 'we' ? '<span class="chip chip-brand">Indicada</span>' : ''}</td><td class="r num">t = ${fmt(we.t, 3)}</td><td class="r num">${fmt(we.df, 1)}</td><td class="r num">${fp(we.p)}</td><td class="r num">d = ${fmt(st.d, 2)}</td></tr>
+      <tr class="${pick === 'mw' ? 'hl' : ''}"><td>U de Mann-Whitney ${pick === 'mw' ? '<span class="chip chip-brand">Indicada</span>' : ''}</td><td class="r num">U = ${fmt(mw.U, 1)}</td><td class="r num">—</td><td class="r num">${fp(mw.p)}</td><td class="r num">r = ${fmt(mw.r, 2)}</td></tr></tbody></table></div></div>`;
+    concl = `<div class="callout"><span class="chip ${rej ? 'chip-good' : 'chip-mute'}" style="flex:0 0 auto">${rej ? 'Se rechaza H0' : 'No se rechaza H0'}</span><div><b>${rej ? 'Hay diferencia significativa' : 'No hay diferencia significativa'}</b> en la usabilidad percibida entre preuniversitarios (x̄ = ${fmt(ST.mean(g1), 1)}) y universitarios (x̄ = ${fmt(ST.mean(g2), 1)}), ${{ st: 't de Student', we: 't de Welch', mw: 'U de Mann-Whitney' }[pick]}, p ${chosen.p < .001 ? '< .001' : '= ' + fp(chosen.p)}, α = .05, bilateral. Tamaño del efecto ${dlab} (d = ${fmt(st.d, 2)}).<div class="muted small" style="margin-top:6px">Regla: si ambos grupos son normales (Shapiro-Wilk p > .05) se usa t de Student si Levene p > .05, si no Welch; si alguno no es normal, Mann-Whitney.</div></div></div>`; }
+  const tab = FAMS.map(f => [d.filter(r => r.group === 'pre' && r.top3[0].id === f.id).length, d.filter(r => r.group === 'uni' && r.top3[0].id === f.id).length]), cx = tab.some(r => r[0] + r[1] > 0) ? ST.chi2(tab) : null;
+  const tp = d.filter(r => r.group === 'pre').length, tu = d.filter(r => r.group === 'uni').length;
+  return `${filtersBar(false)}
+  <div class="panel"><div><h2>1 · Usabilidad percibida (SUS)</h2><div class="sub">H1: μP ≠ μU · H0: μP = μU · α = .05 · prueba bilateral</div></div>
+    <div class="tbl-wrap"><table><thead><tr><th>Grupo</th><th class="r">n</th><th class="r">Media</th><th class="r">DE</th><th class="r">Mediana</th><th class="r">Mín</th><th class="r">Máx</th><th class="r">IC 95% media</th></tr></thead><tbody>${desc(GROUPS.pre.name, g1, 'var(--pre)')}${desc(GROUPS.uni.name, g2, 'var(--uni)')}</tbody></table></div>${tests}${concl}</div>
+  <div class="panel"><div><h2>2 · Resultados vocacionales por grupo</h2><div class="sub">Familia con mejor afinidad · prueba de independencia χ²</div></div>
+    <div class="tbl-wrap"><table><thead><tr><th>Familia</th><th class="r">Pre (n)</th><th class="r">Pre %</th><th class="r">Uni (n)</th><th class="r">Uni %</th><th class="r">Total</th></tr></thead><tbody>${FAMS.map((f, i) => `<tr><td>${esc(f.name)}</td><td class="r num">${tab[i][0]}</td><td class="r num">${tp ? fmt(tab[i][0] / tp * 100, 0) : '—'}%</td><td class="r num">${tab[i][1]}</td><td class="r num">${tu ? fmt(tab[i][1] / tu * 100, 0) : '—'}%</td><td class="r num">${tab[i][0] + tab[i][1]}</td></tr>`).join('')}</tbody></table></div>
+    ${cx ? `<div class="callout"><span class="chip ${cx.p < .05 ? 'chip-good' : 'chip-mute'}" style="flex:0 0 auto">${cx.p < .05 ? 'Asociación' : 'Sin asociación'}</span><div>χ²(${cx.df}) = ${fmt(cx.x, 2)}, p ${cx.p < .001 ? '< .001' : '= ' + fp(cx.p)}.${cx.lowPct > .2 ? `<div class="muted small" style="margin-top:6px">${fmt(cx.lowPct * 100, 0)}% de las celdas tienen frecuencia esperada menor a 5: agrupa familias o usa la prueba exacta de Fisher antes de reportarlo.</div>` : ''}</div></div>` : ''}
+    <div class="tbl-wrap"><table><thead><tr><th>Dimensión (perfil final)</th><th class="r">Pre x̄</th><th class="r">Uni x̄</th><th class="r">Diferencia</th><th class="r">p (Welch)</th></tr></thead><tbody>${DIMS.map(k => { const a = d.filter(r => r.group === 'pre').map(r => r.final[k]), b = d.filter(r => r.group === 'uni').map(r => r.final[k]); const w = a.length > 1 && b.length > 1 ? ST.welch(a, b) : null;
+      return `<tr><td>${k} · ${DM[k].name}</td><td class="r num">${a.length ? fmt(ST.mean(a)) : '—'}</td><td class="r num">${b.length ? fmt(ST.mean(b)) : '—'}</td><td class="r num">${a.length && b.length ? fmt(ST.mean(a) - ST.mean(b)) : '—'}</td><td class="r num">${w ? fp(w.p) : '—'}</td></tr>`; }).join('')}</tbody></table></div></div>
+  <div class="panel"><div><h2>Exportar</h2><div class="sub">Copia los datos filtrados en CSV para SPSS, R o Excel</div></div><div class="actions"><button class="btn btn-primary btn-sm" data-act="copycsv">Copiar CSV (${d.length} filas)</button></div><label for="csv-out" class="sr">CSV</label><textarea id="csv-out" class="input" readonly hidden></textarea></div>`; };
+
+A.catalogo = () => { const e = S.edit, act = CAREERS.filter(c => c.active).length;
+  return `<div class="cols" style="align-items:start">
+  <div class="panel" id="cat-form"><div><h2>${e ? 'Editar carrera' : 'Registrar carrera'}</h2><div class="sub">Las carreras de SUNEDU se cargan con el script; aquí se corrigen o se agregan</div></div>
+    <div class="field"><label for="c-name">Nombre</label><input id="c-name" class="input" value="${e ? esc(e.name) : ''}" placeholder="Ej. Ingeniería Ambiental"></div>
+    <div class="row" style="gap:14px"><div class="field"><label for="c-fam">Familia</label><select id="c-fam" class="input">${FAMS.map(f => `<option value="${f.id}" ${e && e.fam === f.id ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select></div><div class="field" style="flex:0 1 140px"><label for="c-dur">Duración (años)</label><input id="c-dur" class="input num" type="number" min="1" max="8" value="${e ? e.dur : 5}"></div></div>
+    <p id="cat-err" class="chip chip-bad" hidden>Escribe el nombre de la carrera.</p>
+    <div class="actions"><button class="btn btn-primary btn-sm" type="button" data-act="cat-save">${e ? 'Guardar cambios' : 'Registrar'}</button>${e ? '<button type="button" class="btn btn-ghost btn-sm" data-act="cancel-edit">Cancelar</button>' : ''}</div></div>
+  <div class="panel"><div><h2>Familias de carreras</h2><div class="sub">Pesos RIASEC con los que se calcula la afinidad</div></div><div class="tbl-wrap"><table><thead><tr><th>Familia</th><th>Pesos RIASEC</th><th class="r">Carreras activas</th></tr></thead><tbody>${FAMS.map(f => `<tr><td>${esc(f.name)}</td><td class="num">${Object.entries(f.w).map(([k, w]) => k + ' ' + w).join(' · ')}</td><td class="r num">${CAREERS.filter(c => c.fam === f.id && c.active).length}</td></tr>`).join('')}</tbody></table></div></div></div>
+  <div class="panel"><div><h2>Carreras ofrecidas en La Libertad</h2><div class="sub">${CAREERS.length} registradas · ${act} activas · ${OFFERS.length} ofertas en ${UNIS.length} universidades · SUNEDU, corte 28/08/2024</div></div><div class="tbl-wrap"><table><thead><tr><th>Carrera</th><th>Familia</th><th class="r">Años</th><th>Universidades</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>${CAREERS.map(c => `<tr><td>${esc(c.name)}</td><td>${esc(FAMBY[c.fam].name)}</td><td class="r num">${c.dur}</td><td class="${unisOf(c.id).length ? '' : 'muted'}">${unisOf(c.id).map(o => o.u).join(', ') || 'Sin oferta'}</td><td>${c.active ? '<span class="chip chip-good">Activa</span>' : '<span class="chip chip-mute">Inactiva</span>'}</td><td><div style="display:flex;gap:6px">${S.confirmDel === c.id ? `<button class="btn btn-sm" style="background:var(--bad);color:var(--surface)" data-act="cdel-yes" data-v="${c.id}">Confirmar</button><button class="btn btn-ghost btn-sm" data-act="cdel-no">No</button>` : `<button class="btn btn-ghost btn-sm" data-act="cedit" data-v="${c.id}">Editar</button><button class="btn btn-ghost btn-sm" data-act="ctoggle" data-v="${c.id}">${c.active ? 'Desactivar' : 'Activar'}</button><button class="btn btn-ghost btn-sm" data-act="cdel" data-v="${c.id}">Eliminar</button>`}</div></td></tr>`).join('')}</tbody></table></div></div>`; };
+
+const TABS = [['avance', 'Avance'], ['vocacion', 'Resultados vocacionales'], ['sus', 'Usabilidad (SUS)'], ['reporte', 'Reporte estadístico'], ['catalogo', 'Catálogo']];
+V.admin = () => S.admin ? `<div class="wrap wide">
+  <div class="admin-head"><div style="display:flex;flex-direction:column;gap:4px"><h1 style="font-size:28px">Panel del evaluador</h1><p class="muted">Estudio de usabilidad · Trujillo 2026 · datos de ejemplo generados para el prototipo</p></div><button class="btn btn-ghost btn-sm" data-act="logout">Cerrar sesión</button></div>
+  <div class="tabs" role="tablist">${TABS.map(t => `<button role="tab" aria-selected="${S.tab === t[0]}" data-act="tab" data-v="${t[0]}">${t[1]}</button>`).join('')}</div>
+  <div style="display:flex;flex-direction:column;gap:16px">${A[S.tab]()}</div></div>`
+  : `<div class="wrap" style="max-width:480px"><section class="card" id="login"><div style="display:flex;flex-direction:column;gap:6px"><h1 style="font-size:26px">Panel del evaluador</h1><p class="muted">Acceso solo para el equipo, con la clave compartida del estudio.</p></div><div class="field"><label for="pin">Clave del evaluador</label><input id="pin" class="input num" type="password" autocomplete="off" value="2026"></div><p class="demo">Clave de esta demo: 2026 (ya está escrita).</p><p id="pin-err" class="chip chip-bad" hidden>Clave incorrecta. Escribe 2026.</p><button class="btn btn-primary" type="button" data-act="login">Entrar al panel</button></section></div>`;
+
+/* ============ RENDER Y EVENTOS ============ */
+function render() {
+  $('#mode-part').setAttribute('aria-pressed', S.mode === 'part'); $('#mode-admin').setAttribute('aria-pressed', S.mode === 'admin');
+  $('#app').innerHTML = S.mode === 'admin' ? V.admin() : V[S.view]();
+  const log = $('#chat-log'); if (log) log.scrollTop = log.scrollHeight;
+}
+function go(v) { S.view = v; render(); window.scrollTo(0, 0); }
+function toast(t) { const el = document.createElement('div'); el.className = 'toast'; el.setAttribute('role', 'status'); el.textContent = t; document.body.appendChild(el); setTimeout(() => el.remove(), 2200); }
+function buildChar() { const F = S.flow, b = {};
+  DIMS.forEach(k => { const a = ITEMS.map((it, i) => it[0] === k ? F.ans[i] : null).filter(x => x); b[k] = r5((a.reduce((s, x) => s + x, 0) - a.length) / (4 * a.length) * 100); });
+  F.base = b; F.vals = Object.assign({}, b); F.code = nextCode(F.group); startGuide(); }
+function saveRecord() { const F = S.flow, items = Array.from({ length: 10 }, (_, i) => F.sus[i]), fs = famScores(F.vals), of = F.offer !== null ? OFFERS[F.offer] : null;
+  const r = { code: nextCode(F.group), group: F.group, age: +F.age, grade: F.grade, minor: +F.age < 18, inst: F.inst, prev: F.prev, cur: F.group === 'uni' ? F.cur : null, uni: of ? of.u : null, date: DB.reduce((m, x) => x.date > m ? x.date : m, '2026-11-24'),
+    dur: Math.max(1, Math.round((Date.now() - F.t0) / 60000)), base: F.base, final: Object.assign({}, F.vals), props: F.props, acc: F.acc, top3: fs.slice(0, 3),
+    explored: F.explored.size ? [...F.explored][0] : (CAREERS.find(c => c.fam === fs[0].id) || CAREERS[0]).id, sus: items, susScore: susScore(items), useful: F.useful, valid: true, note: '' };
+  DB.push(r); F.last = r; }
+function csv(rows) { const head = ['codigo', 'grupo', 'edad', 'grado_ciclo', 'institucion', 'orientacion_previa', 'universidad', 'carrera_actual', 'fecha', 'duracion_min', ...DIMS.map(k => 'test_' + k), ...DIMS.map(k => 'final_' + k), 'propuestas', 'aceptadas', 'top1', 'top2', 'top3', ...Array.from({ length: 10 }, (_, i) => 'sus' + (i + 1)), 'sus_total', 'utilidad'];
+  return [head.join(',')].concat(rows.map(r => [r.code, r.group, r.age, r.grade, r.inst, r.prev, r.uni || '', r.cur ? careerBy(r.cur)?.name : '', r.date, r.dur, ...DIMS.map(k => r.base[k]), ...DIMS.map(k => r.final[k]), r.props, r.acc, ...r.top3.map(t => FAMBY[t.id].name), ...r.sus, r.susScore, r.useful].map(x => /[",]/.test(String(x)) ? '"' + String(x).replace(/"/g, '""') + '"' : x).join(','))).join('\n'); }
+function answer(v) { const F = S.flow; F.ans[F.i] = v; F.i++; render(); const b = document.querySelector('.likert button'); if (b) b.focus({ preventScroll: true }); else { const n = document.querySelector('[data-act="tochar"]'); if (n) n.focus(); } }
+
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]'); if (!el || el.disabled) return; const a = el.dataset.act, v = el.dataset.v, F = S.flow;
+  if (['slide', 'filter', 'fage', 'funi', 'fcar', 'fsede', 'accept'].includes(a)) return;
+  switch (a) {
+    case 'mode': S.mode = v; render(); window.scrollTo(0, 0); break;
+    case 'go': if (v === 'sus' && !F.vals) return; go(v); break;
+    case 'fset': F[el.dataset.k] = v; if (el.dataset.k === 'group') { F.grade = v === 'pre' ? '5.º de secundaria' : '1.º ciclo'; F.age = v === 'pre' ? 17 : 18; } render(); break;
+    case 'ans': answer(+v); break;
+    case 'tback': F.i = Math.max(0, F.i - 1); render(); break;
+    case 'tauto': ITEMS.forEach((it, i) => { if (!F.ans[i]) F.ans[i] = 1 + Math.floor(Math.random() * 5); }); F.i = ITEMS.length; render(); break;
+    case 'tochar': buildChar(); go('char'); break;
+    case 'prop': { const m = F.chat[+v]; if (m.status !== 'pending') return; if (el.dataset.ok === '1') { F.vals[m.p.dim] = m.p.to; m.status = 'ok'; F.acc++; aiSay(`Hecho: ${DM[m.p.dim].name} ${m.p.from} → ${m.p.to}.`); } else { m.status = 'no'; aiSay('Entendido, lo dejamos como está. Siempre puedes moverlo tú.'); }
+      if (F.stage === 1) askQ2(); else if (F.stage === 2.5) finishGuide(); refreshChat(); break; }
+    case 'q2': { F.chat[+el.dataset.i].open = false; meSay(DM[v].act); const from = F.vals[v]; F.vals[v] = clampG(v, from + 5); aiSay(`Anotado: ${DM[v].name} ${from} → ${F.vals[v]} (evidencia leve; lo elegiste tú).`); askQ3(); refreshChat(); break; }
+    case 'q3': { F.chat[+el.dataset.i].open = false; const q = Q3.find(x => x[1] === v); meSay(q[0]); aiSay(`Trabajar ${q[0].toLowerCase()} es una señal de interés <strong>${DM[v].name}</strong>.`); propose({ dim: v, strength: 'moderada', delta: 10, quote: q[0] }); refreshChat(); break; }
+    case 'say': onUserText(v); break;
+    case 'showall': F.showAll = !F.showAll; refreshChar(); break;
+    case 'explore': { const c = careerBy(v); F.explored.add(v); meSay(`Cuéntame de ${c.name}`); const f = FAMBY[c.fam]; aiSay(`<strong>${esc(c.name)}</strong> (${c.dur} años) es de la familia ${esc(f.name)}. ${whereText(c)}`); refreshChat(); const g = $('#ch-guide'); if (g && window.innerWidth < 1100) g.scrollIntoView({ behavior: 'smooth' }); break; }
+    case 'sus': F.sus[+el.dataset.i] = +v; render(); break;
+    case 'useful': F.useful = +v; render(); break;
+    case 'susauto': for (let i = 0; i < 10; i++) if (!F.sus[i]) F.sus[i] = i % 2 === 0 ? 4 + Math.round(Math.random()) : 1 + Math.round(Math.random()); if (!F.useful) F.useful = 4; render(); break;
+    case 'sussend': saveRecord(); go('done'); break;
+    case 'nextp': S.flow = newFlow(); go('welcome'); break;
+    case 'login': doLogin(); break;
+    case 'chat-send': doChat(); break;
+    case 'cat-save': doCatSave(); break;
+    case 'tab': S.tab = v; S.edit = null; S.confirmDel = null; render(); break;
+    case 'logout': S.admin = false; render(); break;
+    case 'freset': S.f = { group: 'all', inst: 'all', prev: 'all', age: 'all' }; render(); break;
+    case 'copycsv': { const t = csv(filtered(true)), ta = $('#csv-out'); ta.value = t; ta.hidden = false;
+      (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('CSV copiado')).catch(() => { ta.focus(); ta.select(); toast('Selecciona y copia el texto'); }); break; }
+    case 'cedit': S.edit = careerBy(v); render(); break;
+    case 'cancel-edit': S.edit = null; render(); break;
+    case 'ctoggle': { const c = careerBy(v); c.active = !c.active; render(); toast(c.active ? 'Carrera activada' : 'Carrera desactivada'); break; }
+    case 'cdel': S.confirmDel = v; render(); break;
+    case 'cdel-no': S.confirmDel = null; render(); break;
+    case 'cdel-yes': CAREERS = CAREERS.filter(c => c.id !== v); S.confirmDel = null; render(); toast('Carrera eliminada'); break;
+  }
+});
+document.addEventListener('input', e => { const el = e.target, F = S.flow;
+  if (el.dataset.act === 'slide') { F.vals[el.dataset.k] = +el.value; F.touched = true; refreshChar(); }
+  if (el.dataset.act === 'fage') F.age = el.value; });
+document.addEventListener('change', e => { const el = e.target, F = S.flow;
+  if (el.dataset.act === 'filter') { S.f[el.dataset.k] = el.value; render(); }
+  if (el.dataset.act === 'funi') { F.uni = el.value; F.cur = ''; F.offer = null; render(); $('#f-car')?.focus(); }
+  if (el.dataset.act === 'fcar') { F.cur = el.value; const o = OFFERS.map((x, i) => [x, i]).filter(([x]) => x.u === F.uni && x.c === F.cur); F.offer = o.length === 1 ? o[0][1] : null; render(); ($('#f-sede') || $('#f-car'))?.focus(); }
+  if (el.dataset.act === 'fsede') { F.offer = el.value === '' ? null : +el.value; render(); $('#f-sede')?.focus(); }
+  if (el.dataset.act === 'accept') { F.accepted = el.checked; render(); $('#acc')?.focus(); } });
+function doLogin() { const v = ($('#pin').value || '').trim(); if (v === '2026') { S.admin = true; render(); window.scrollTo(0, 0); } else $('#pin-err').hidden = false; }
+function doChat() { const i = $('#chat-in'); const t = i.value; i.value = ''; onUserText(t); }
+function doCatSave() { const name = $('#c-name').value.trim(); if (!name) { $('#cat-err').hidden = false; return; } const data = { name, fam: $('#c-fam').value, dur: +$('#c-dur').value || 5 };
+  if (S.edit) { Object.assign(S.edit, data); toast('Cambios guardados'); } else { CAREERS.push(Object.assign({ id: 'k' + Date.now(), active: true }, data)); toast('Carrera registrada'); } S.edit = null; render(); }
+document.addEventListener('keydown', e => {
+  const id = e.target.id, typing = /INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
+  if (!typing && S.mode === 'part' && S.view === 'test' && S.flow.i < ITEMS.length && /^[1-5]$/.test(e.key)) { e.preventDefault(); answer(+e.key); return; }
+  if (e.key !== 'Enter') return;
+  if (id === 'pin') { e.preventDefault(); doLogin(); } else if (id === 'chat-in') { e.preventDefault(); doChat(); } else if (['c-name', 'c-dur'].includes(id)) { e.preventDefault(); doCatSave(); } });
+document.addEventListener('submit', e => e.preventDefault());
+const tip = $('#tip');
+document.addEventListener('mouseover', e => { const t = e.target.closest('[data-tip]'); if (!t) { tip.hidden = true; return; } tip.textContent = t.dataset.tip; tip.hidden = false; });
+document.addEventListener('mousemove', e => { if (tip.hidden) return; const x = Math.min(e.clientX + 14, window.innerWidth - tip.offsetWidth - 8); tip.style.left = x + 'px'; tip.style.top = (e.clientY + 16) + 'px'; });
+if (location.hash === '#panel') S.mode = 'admin';
+render();
+</script>
+</body></html>
