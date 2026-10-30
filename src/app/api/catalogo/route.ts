@@ -1,22 +1,7 @@
-import { db } from '@/lib/supabase';
+import { db, leerTodo } from '@/lib/supabase';
 import { agruparCatalogo, DEPARTAMENTO_POR_DEFECTO, type Catalogo, type FilaCatalogo } from '@/lib/catalogo';
 
 export const dynamic = 'force-dynamic';
-
-const PAGINA = 1000; // límite de filas por consulta de Supabase
-
-/** Lee todas las páginas de una consulta (Lima, por ejemplo, pasa de 1000 ofertas). */
-async function leerTodo<T>(
-  pagina: (desde: number, hasta: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
-) {
-  const filas: T[] = [];
-  for (let desde = 0; ; desde += PAGINA) {
-    const { data, error } = await pagina(desde, desde + PAGINA - 1);
-    if (error) throw new Error(error.message);
-    filas.push(...(data ?? []));
-    if (!data || data.length < PAGINA) return filas;
-  }
-}
 
 const COLUMNAS =
   'oferta_id, carrera_id, carrera, denominacion, institucion_codigo, institucion, siglas, gestion, modalidad, horario, provincia, distrito';

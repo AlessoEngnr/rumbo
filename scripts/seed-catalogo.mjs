@@ -1,3 +1,7 @@
+// ⚠ AVISO: desde la HU03, Supabase es la fuente de verdad del catálogo y se edita
+//   en el panel del evaluador (/panel/catalogo). Este script ya no se usa en el día a día:
+//   volver a correrlo SOBRESCRIBE lo editado en el panel (familia y duración de las carreras).
+//   Úsalo solo para una carga inicial o un corte nuevo de SUNEDU, y revisa antes los cambios.
 // =====================================================================
 // Rumbo · Carga del catálogo nacional desde los datos abiertos de SUNEDU
 //

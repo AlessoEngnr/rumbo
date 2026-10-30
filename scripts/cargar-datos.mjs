@@ -1,3 +1,7 @@
+// ⚠ AVISO: desde la HU03, Supabase es la fuente de verdad del catálogo y se edita
+//   en el panel del evaluador (/panel/catalogo). Este script ya no se usa en el día a día:
+//   volver a correrlo SOBRESCRIBE lo editado en el panel (fichas de las familias y, vía seed-catalogo.mjs, familia y duración de las carreras).
+//   Úsalo solo para una carga inicial o un corte nuevo de SUNEDU, y revisa antes los cambios.
 // Carga TODOS los datos de Rumbo a Supabase con un solo comando:
 //   1. Catálogo (institucion, carrera, oferta)  → usa scripts/seed-catalogo.mjs
 //   2. Fichas de las 8 familias (HU06)           → familia_carrera

@@ -4,6 +4,14 @@
 
 export const DEPARTAMENTO_POR_DEFECTO = "LA LIBERTAD";
 
+/**
+ * Ponte en Carrera (MINEDU): ingresos y demanda por carrera. Es un enlace general,
+ * no hay páginas por familia; por eso no se usa familia_carrera.enlace_ponte.
+ * Se reutiliza en el panel (HU03) y en la pantalla de perfil (HU08).
+ */
+export const PONTE_EN_CARRERA_URL = "https://ponteencarrera.minedu.gob.pe/pec-portal-web/inicio/donde-estudiar";
+export const PONTE_EN_CARRERA_TEXTO = "Ingresos y demanda por carrera: Ponte en Carrera (MINEDU)";
+
 /** Columnas de v_catalogo que usa el registro. */
 export type FilaCatalogo = {
   oferta_id: string;

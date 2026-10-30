@@ -261,3 +261,4 @@ tr.hl td{background:var(--brand-soft)}
 textarea.input{min-height:120px;padding:12px;font-family:ui-monospace,Menlo,monospace;font-size:12px}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--surface);padding:10px 16px;border-radius:var(--r-sm);font-weight:700;z-index:60;font-size:15px}
 .demo{font-size:13px;color:var(--ink-3)}
+textarea.input.area{min-height:96px;font-family:inherit;font-size:15px;line-height:1.5;resize:vertical}
