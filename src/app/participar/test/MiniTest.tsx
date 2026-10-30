@@ -300,7 +300,7 @@ export default function MiniTest() {
             >
               Anterior
             </button>
-            <span className="demo">Atajo: teclas 1 a 5</span>
+            <span className="demo solo-teclado">Atajo: teclas 1 a 5</span>
           </div>
         </section>
       )}

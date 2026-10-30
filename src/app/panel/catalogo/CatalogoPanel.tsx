@@ -160,7 +160,7 @@ export default function CatalogoPanel() {
               onChange={(e) => setBusqueda(e.target.value)}
             />
           </div>
-          <div className="field" style={{ flex: "0 1 280px" }}>
+          <div className="field w-md">
             <label htmlFor="c-dep">Departamento</label>
             <select id="c-dep" className="input" value={departamento} onChange={(e) => setDepartamento(e.target.value)}>
               {(datos?.departamentos ?? [DEPARTAMENTO_POR_DEFECTO]).map((d) => (
@@ -175,7 +175,7 @@ export default function CatalogoPanel() {
 
         <div aria-live="polite">
           {errorCarga && <p className="chip chip-bad">{errorCarga}</p>}
-          {errorFila && <p className="chip chip-bad" style={{ whiteSpace: "normal" }}>{errorFila}</p>}
+          {errorFila && <p className="chip chip-bad">{errorFila}</p>}
         </div>
 
         <div className="tbl-wrap" aria-busy={cargando}>
@@ -453,7 +453,7 @@ function FichaFamilia({ f, onGuardada }: { f: FamiliaPanel; onGuardada: (f: Fami
         </div>
       ))}
       {error && (
-        <p className="chip chip-bad" role="alert" style={{ whiteSpace: "normal" }}>
+        <p className="chip chip-bad" role="alert">
           {error}
         </p>
       )}

@@ -268,7 +268,7 @@ function FormularioDatos({
         </fieldset>
 
         <div className="row">
-          <div className="field" style={{ flex: "0 1 140px" }}>
+          <div className="field w-sm">
             <label htmlFor="f-edad">Edad</label>
             <input
               id="f-edad"
@@ -289,7 +289,7 @@ function FormularioDatos({
             )}
           </div>
           {grupo && (
-            <fieldset style={{ flex: "1 1 320px" }}>
+            <fieldset className="w-lg">
               <legend className="legend">{esPre ? "Grado" : "Ciclo"}</legend>
               <div className="opts">
                 {GRADOS[grupo].map((g) => (
