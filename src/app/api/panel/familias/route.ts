@@ -1,3 +1,4 @@
+import { NO_AUTORIZADO, haySesion } from '@/lib/panel-sesion';
 import { db, leerTodo } from '@/lib/supabase';
 import { COLUMNAS_FAMILIA, aFamiliaPanel, type FilaFamilia } from '@/lib/panel-familias';
 
@@ -5,7 +6,7 @@ export const dynamic = 'force-dynamic';
 
 // GET /api/panel/familias → las 8 familias con su ficha, pesos RIASEC y carreras activas.
 export async function GET() {
-  // TODO(HU05): verificar la sesión del evaluador antes de responder.
+  if (!(await haySesion())) return NO_AUTORIZADO();
   try {
     const [familias, carreras] = await Promise.all([
       leerTodo<FilaFamilia>((d, h) => db.from('familia_carrera').select(COLUMNAS_FAMILIA).order('orden').order('id').range(d, h)),

@@ -22,9 +22,12 @@ import {
   type FamiliaPanel,
   type RespuestaCarreras,
 } from "@/lib/panel-catalogo";
+import CerrarSesion from "../CerrarSesion";
 
 async function pedir<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init);
+  // Sesión vencida: al recargar, el servidor lleva al acceso con clave.
+  if (res.status === 401) window.location.reload();
   const json = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(json.error ?? "Ocurrió un problema. Intenta de nuevo.");
   return json as T;
@@ -125,9 +128,12 @@ export default function CatalogoPanel() {
             Las carreras vienen de SUNEDU y se corrigen aquí: familia, duración y estado. No se borran, se desactivan.
           </p>
         </div>
-        <Link href="/panel" className="btn btn-ghost btn-sm">
-          Volver al panel
-        </Link>
+        <div className="actions">
+          <Link href="/panel" className="btn btn-ghost btn-sm">
+            Volver al panel
+          </Link>
+          <CerrarSesion />
+        </div>
       </div>
 
       <section className="panel" aria-labelledby="t-carreras">

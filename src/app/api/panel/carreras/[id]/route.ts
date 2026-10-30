@@ -1,3 +1,4 @@
+import { NO_AUTORIZADO, haySesion } from '@/lib/panel-sesion';
 import { db } from '@/lib/supabase';
 import { UUID, validarCambioCarrera, type CarreraPanel } from '@/lib/panel-catalogo';
 
@@ -8,7 +9,7 @@ const COLUMNAS = 'id, nombre, familia_id, familia_fuente, duracion_anios, activo
 // PATCH /api/panel/carreras/[id] → { familia_id?, duracion_anios?, activo? }
 // Las carreras vienen de SUNEDU: no se borran, se desactivan (activo = false).
 export async function PATCH(request: Request, ctx: RouteContext<'/api/panel/carreras/[id]'>) {
-  // TODO(HU05): verificar la sesión del evaluador antes de modificar.
+  if (!(await haySesion())) return NO_AUTORIZADO();
   const { id } = await ctx.params;
   if (!UUID.test(id)) return Response.json({ error: 'La carrera no existe.' }, { status: 404 });
 

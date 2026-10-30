@@ -1,3 +1,4 @@
+import { NO_AUTORIZADO, haySesion } from '@/lib/panel-sesion';
 import { db } from '@/lib/supabase';
 import { validarCambioFamilia } from '@/lib/panel-catalogo';
 import { COLUMNAS_FAMILIA, aFamiliaPanel, type FilaFamilia } from '@/lib/panel-familias';
@@ -7,7 +8,7 @@ export const dynamic = 'force-dynamic';
 // PATCH /api/panel/familias/[id] → { que_se_hace?, cursos_tipicos?, donde_se_trabaja? }
 // Solo la ficha: los pesos RIASEC se muestran pero no se editan aquí.
 export async function PATCH(request: Request, ctx: RouteContext<'/api/panel/familias/[id]'>) {
-  // TODO(HU05): verificar la sesión del evaluador antes de modificar.
+  if (!(await haySesion())) return NO_AUTORIZADO();
   const { id } = await ctx.params;
 
   let cuerpo: unknown;

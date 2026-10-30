@@ -1,3 +1,4 @@
+import { NO_AUTORIZADO, haySesion } from '@/lib/panel-sesion';
 import { db, leerTodo } from '@/lib/supabase';
 import { DEPARTAMENTO_POR_DEFECTO } from '@/lib/catalogo';
 import {
@@ -15,7 +16,7 @@ type FilaOferta = { carrera_id: string; departamento: string };
 // Incluye las carreras inactivas (para poder reactivarlas). Con departamento=TODOS
 // salen todas, también las que no tienen oferta.
 export async function GET(request: Request) {
-  // TODO(HU05): verificar la sesión del evaluador antes de responder.
+  if (!(await haySesion())) return NO_AUTORIZADO();
   const params = new URL(request.url).searchParams;
   const departamento = (params.get('departamento') ?? DEPARTAMENTO_POR_DEFECTO).trim().toLocaleUpperCase('es');
   const q = normalizar(params.get('q') ?? '');
