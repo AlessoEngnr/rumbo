@@ -169,7 +169,7 @@ legend{padding:0;margin-bottom:8px}
 @media (max-width:520px){.dims{grid-template-columns:minmax(0,1fr)}}
 .dim{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);padding:14px 16px;display:flex;flex-direction:column;gap:8px}
 .dim-top{display:flex;align-items:center;gap:10px}
-.dim-top label{flex:1 1 auto;font-weight:700;font-size:15px}
+.dim-top label,.dim-top .dim-name{flex:1 1 auto;min-width:0;font-weight:700;font-size:15px}
 .dim-top strong{font-family:var(--display);font-size:20px}
 input[type=range]{width:100%;accent-color:var(--brand);min-height:28px}
 .fams{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
@@ -189,7 +189,7 @@ details.ficha dd{margin:0;color:var(--ink-2)}
 .career:first-child{border-top:0}
 .career .cinfo{flex:1 1 260px;min-width:0;display:flex;flex-direction:column;gap:6px}
 .unis{display:flex;flex-wrap:wrap;gap:6px}
-.unis a{font-size:13px;font-weight:700;padding:3px 9px;border-radius:7px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);text-decoration:none}
+.unis a,.unis > span{font-size:13px;font-weight:700;padding:3px 9px;border-radius:7px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);text-decoration:none}
 .unis a:hover{border-color:var(--brand);color:var(--brand)}
 
 .guide{position:sticky;top:calc(env(safe-area-inset-top,0px) + 74px);background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:18px;display:flex;flex-direction:column;gap:12px;max-height:calc(100vh - 100px)}
