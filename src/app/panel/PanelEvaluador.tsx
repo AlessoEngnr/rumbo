@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { BarrasH, BarrasV, Leyenda, maxRedondo, type Serie } from "@/components/Graficos";
-import { mensaje, pedir } from "@/lib/pedir";
+import { BarrasH, BarrasV, Leyenda, maxRedondo } from "@/components/Graficos";
 import { DIMENSION_INFO } from "@/lib/perfil";
 import { DIMENSIONES } from "@/lib/test";
+import { BarraFiltros, Estado, Kpi, SERIES, fmt, fmtPct, useDatos } from "./comun";
+import PestanaReporte from "./PestanaReporte";
+import PestanaUsabilidad from "./PestanaUsabilidad";
+import { PESTANAS, type Pestana } from "./pestanas";
 import {
-  FILTRO_EDAD,
   GRUPOS,
   GRUPO_INFO,
   META_POR_GRUPO,
@@ -19,19 +21,7 @@ import {
   type SesionReciente,
 } from "@/lib/panel-resultados";
 
-export type Pestana = "avance" | "resultados";
-const PESTANAS: [Pestana, string][] = [
-  ["avance", "Avance"],
-  ["resultados", "Resultados vocacionales"],
-];
 
-const SERIES: Record<Grupo, Serie> = {
-  pre: { nombre: GRUPO_INFO.pre.nombre, color: GRUPO_INFO.pre.color },
-  uni: { nombre: GRUPO_INFO.uni.nombre, color: GRUPO_INFO.uni.color },
-};
-
-const fmt = (x: number | null | undefined, d = 1) => (x === null || x === undefined || Number.isNaN(x) ? "—" : x.toFixed(d));
-const fmtPct = (x: number | null) => (x === null ? "—" : `${fmt(x, 0)}%`);
 const diaMes = (fecha: string) => `${fecha.slice(8, 10)}/${fecha.slice(5, 7)}`;
 const fechaHora = (iso: string) =>
   new Intl.DateTimeFormat("es-PE", {
@@ -43,31 +33,16 @@ const fechaHora = (iso: string) =>
     hour12: false,
   }).format(new Date(iso));
 
-/** Carga una ruta del panel; vuelve a pedir cuando cambia la URL y descarta respuestas viejas. */
-function useDatos<T>(url: string) {
-  const [estado, setEstado] = useState<{ url: string; datos?: T; error?: string } | null>(null);
-  const ultima = useRef(url);
-  useEffect(() => {
-    ultima.current = url;
-    pedir<T>(url).then(
-      (datos) => {
-        if (ultima.current === url) setEstado({ url, datos });
-      },
-      (e) => {
-        if (ultima.current === url) setEstado({ url, error: mensaje(e) });
-      },
-    );
-  }, [url]);
-  return {
-    datos: estado?.datos,
-    error: estado?.url === url ? estado.error : undefined,
-    cargando: estado?.url !== url,
-  };
-}
-
 export default function PanelEvaluador({ inicial }: { inicial: Pestana }) {
   const [pestana, setPestana] = useState<Pestana>(inicial);
+  // Los filtros se comparten entre Resultados, Usabilidad y Reporte.
+  const [filtros, setFiltros] = useState<Filtros>({});
   const botones = useRef<(HTMLButtonElement | null)[]>([]);
+
+  // En celular la barra de pestañas se desplaza: deja visible la pestaña activa.
+  useEffect(() => {
+    botones.current[PESTANAS.findIndex(([p]) => p === pestana)]?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [pestana]);
 
   function elegir(p: Pestana) {
     setPestana(p);
@@ -113,16 +88,13 @@ export default function PanelEvaluador({ inicial }: { inicial: Pestana }) {
         aria-labelledby={`tab-${pestana}`}
         style={{ display: "flex", flexDirection: "column", gap: 16 }}
       >
-        {pestana === "avance" ? <Avance /> : <Resultados />}
+        {pestana === "avance" && <Avance />}
+        {pestana === "resultados" && <Resultados filtros={filtros} onFiltros={setFiltros} />}
+        {pestana === "usabilidad" && <PestanaUsabilidad filtros={filtros} onFiltros={setFiltros} />}
+        {pestana === "reporte" && <PestanaReporte filtros={filtros} onFiltros={setFiltros} />}
       </div>
     </>
   );
-}
-
-function Estado({ cargando, error, vacio }: { cargando: boolean; error?: string; vacio: boolean }) {
-  if (error) return <p className="chip chip-bad">{error}</p>;
-  if (cargando && vacio) return <p className="muted">Cargando…</p>;
-  return null;
 }
 
 // ---------------------------------------------------------------------
@@ -249,15 +221,6 @@ function Avance() {
   );
 }
 
-function Kpi({ etiqueta, valor, titulo }: { etiqueta: string; valor: string; titulo?: string }) {
-  return (
-    <div className="kpi" title={titulo}>
-      <span className="l">{etiqueta}</span>
-      <span className="v num">{valor}</span>
-    </div>
-  );
-}
-
 function TablaSesiones({ filas }: { filas: SesionReciente[] }) {
   return (
     <div className="tbl-wrap">
@@ -304,8 +267,7 @@ function TablaSesiones({ filas }: { filas: SesionReciente[] }) {
 // Resultados vocacionales
 // ---------------------------------------------------------------------
 
-function Resultados() {
-  const [filtros, setFiltros] = useState<Filtros>({});
+function Resultados({ filtros, onFiltros }: { filtros: Filtros; onFiltros: (f: Filtros) => void }) {
   const qs = filtrosAQuery(filtros);
   const { datos: r, error, cargando } = useDatos<RespuestaResultados>(`/api/panel/resultados${qs ? `?${qs}` : ""}`);
   const grupos = filtros.grupo ? [filtros.grupo] : GRUPOS;
@@ -313,7 +275,7 @@ function Resultados() {
 
   return (
     <>
-      <BarraFiltros filtros={filtros} onCambio={setFiltros} n={cargando ? null : (r?.n ?? null)} />
+      <BarraFiltros filtros={filtros} onCambio={onFiltros} n={cargando ? null : (r?.n ?? null)} />
       <div aria-live="polite">{error && <p className="chip chip-bad">{error}</p>}</div>
       {!r ? (
         <Estado cargando={cargando} error={undefined} vacio />
@@ -421,48 +383,3 @@ function Resultados() {
   );
 }
 
-function BarraFiltros({ filtros, onCambio, n }: { filtros: Filtros; onCambio: (f: Filtros) => void; n: number | null }) {
-  const sel = <K extends keyof Filtros>(clave: K, id: string, etiqueta: string, opciones: [string, string][]) => (
-    <div className="field">
-      <label htmlFor={id}>{etiqueta}</label>
-      <select
-        id={id}
-        className="input"
-        value={filtros[clave] ?? ""}
-        onChange={(e) => onCambio({ ...filtros, [clave]: e.target.value || undefined })}
-      >
-        {opciones.map(([v, t]) => (
-          <option key={v} value={v}>
-            {t}
-          </option>
-        ))}
-      </select>
-    </div>
-  );
-  return (
-    <div className="filters" role="group" aria-label="Filtros">
-      {sel("grupo", "fl-g", "Grupo", [
-        ["", "Ambos grupos"],
-        ["pre", "Preuniversitarios"],
-        ["uni", "Universitarios"],
-      ])}
-      {sel("institucion", "fl-i", "Institución", [
-        ["", "Todas"],
-        ["publica", "Pública"],
-        ["privada", "Privada"],
-      ])}
-      {sel("orientacion", "fl-p", "Orientación previa", [
-        ["", "Todos"],
-        ["si", "Sí recibió"],
-        ["no", "No recibió"],
-      ])}
-      {sel("edad", "fl-a", "Edad", [["", "Todas"], ...Object.entries(FILTRO_EDAD).map(([v, o]): [string, string] => [v, o.etiqueta])])}
-      <button type="button" className="btn btn-ghost btn-sm" onClick={() => onCambio({})}>
-        Limpiar
-      </button>
-      <span className="muted num small" style={{ marginLeft: "auto", alignSelf: "center" }} aria-live="polite">
-        {n === null ? "Cargando…" : `${n} evaluaciones`}
-      </span>
-    </div>
-  );
-}

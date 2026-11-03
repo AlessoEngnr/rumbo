@@ -4,6 +4,7 @@
 // Las barras verticales miden su contenedor: el texto conserva su tamaño en 360 px
 // y, si las etiquetas no caben, se muestra una de cada n.
 import { useEffect, useRef, useState } from "react";
+import { cuartiles, media } from "@/lib/estadistica";
 
 export type Serie = { nombre: string; color: string };
 
@@ -34,7 +35,7 @@ function barra(x: number, y: number, w: number, h: number, r: number) {
   return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
 }
 
-function useAncho<T extends HTMLElement>(inicial: number) {
+export function useAncho<T extends HTMLElement>(inicial: number) {
   const ref = useRef<T>(null);
   const [ancho, setAncho] = useState(inicial);
   useEffect(() => {
@@ -170,6 +171,96 @@ export function BarrasH({
           </div>
         </div>
       ))}
+    </div>
+  );
+}
+
+export type FilaPuntos = { nombre: string; color: string; valores: number[]; codigos: string[] };
+export type LineaRef = { valor: number; nombre: string };
+
+/**
+ * Puntos por participante en una escala 0–100 (strip del prototipo): caja = rango
+ * intercuartílico, raya = mediana, ▼ = media y líneas punteadas de referencia.
+ * En pantallas angostas las etiquetas de las líneas van debajo del gráfico.
+ */
+export function Puntos({ filas, lineas, etiqueta }: { filas: FilaPuntos[]; lineas: LineaRef[]; etiqueta: string }) {
+  const [ref, W] = useAncho<HTMLDivElement>(640);
+  const angosto = W < 560;
+  const filaH = 78, T = angosto ? 20 : 34, L = angosto ? 74 : 118, R = 18;
+  const H = T + filaH * filas.length + 26;
+  const X = (v: number) => L + ((W - L - R) * v) / 100;
+  return (
+    <div ref={ref} style={{ width: "100%", minWidth: 0, display: "flex", flexDirection: "column", gap: 6 }}>
+      <svg className="viz" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={etiqueta}>
+        {[0, 20, 40, 60, 80, 100].map((v) => (
+          <g key={v}>
+            <line className="gl" x1={X(v)} x2={X(v)} y1={T - 6} y2={H - 22} />
+            <text x={X(v)} y={H - 6} textAnchor="middle">
+              {v}
+            </text>
+          </g>
+        ))}
+        {lineas.map((l) => (
+          <g key={l.nombre}>
+            <title>{`${l.nombre} ≥ ${l.valor}`}</title>
+            <line x1={X(l.valor)} x2={X(l.valor)} y1={T - 6} y2={H - 22} style={{ stroke: "var(--field)", strokeDasharray: "4 4" }} />
+            {!angosto && (
+              <text x={X(l.valor) + 4} y={T - 12}>
+                {`${l.nombre} ≥ ${Math.round(l.valor)}`}
+              </text>
+            )}
+          </g>
+        ))}
+        {filas.map((f, i) => {
+          const y0 = T + i * filaH + filaH / 2;
+          const a = f.valores;
+          const q = cuartiles(a);
+          const m = media(a);
+          return (
+            <g key={f.nombre}>
+              <text className="lbl" x={L - 10} y={y0 + 4} textAnchor="end">
+                {`${f.nombre} (n=${a.length})`}
+              </text>
+              {a.length >= 2 && (
+                <>
+                  <rect
+                    x={X(q.q1)}
+                    y={y0 - 16}
+                    width={Math.max(1, X(q.q3) - X(q.q1))}
+                    height={32}
+                    rx={5}
+                    style={{ fill: f.color, fillOpacity: 0.14, stroke: f.color }}
+                  />
+                  <line x1={X(q.q2)} x2={X(q.q2)} y1={y0 - 16} y2={y0 + 16} style={{ stroke: f.color, strokeWidth: 2 }} />
+                </>
+              )}
+              {a.map((v, j) => (
+                <circle
+                  key={f.codigos[j] ?? j}
+                  cx={X(v)}
+                  cy={y0 + (((j * 37) % 23) - 11)}
+                  r={4.5}
+                  style={{ fill: f.color, stroke: "var(--surface)", strokeWidth: 1.5 }}
+                >
+                  <title>{`${f.codigos[j]} · SUS ${v.toFixed(1)}`}</title>
+                </circle>
+              ))}
+              {a.length >= 1 && (
+                <g>
+                  <title>{`Media ${f.nombre}: ${m.toFixed(1)}`}</title>
+                  <path d={`M${X(m)},${y0 - 22} l6,-8 h-12 z`} style={{ fill: "var(--ink)" }} />
+                  <text x={X(m)} y={y0 - 32} textAnchor="middle" style={{ fill: "var(--ink)" }}>
+                    {`x̄ ${m.toFixed(1)}`}
+                  </text>
+                </g>
+              )}
+            </g>
+          );
+        })}
+      </svg>
+      {angosto && (
+        <p className="muted xs">Líneas punteadas: {lineas.map((l) => `${l.nombre} ≥ ${l.valor}`).join(" · ")}</p>
+      )}
     </div>
   );
 }

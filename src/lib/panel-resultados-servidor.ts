@@ -32,11 +32,19 @@ type FilaEvaluacion = Record<`ini_${Letra}` | `fin_${Letra}`, number | null> & {
     edad: number;
     tipo_institucion: 'Pública' | 'Privada';
     orientacion_previa: boolean;
-    oferta: Uno<{ carrera: Uno<{ familia_id: string | null }> }>;
+    grado_ciclo: string;
+    oferta: Uno<{
+      carrera: Uno<{ nombre: string; familia_id: string | null }>;
+      institucion: Uno<{ nombre: string }>;
+    }>;
   }>;
-  respuesta_sus: Uno<{ puntaje: number | string }>;
+  utilidad: number | null;
+  respuesta_sus: Uno<{ puntaje: number | string } & Record<ItemSus, number>>;
   propuesta_ia: PropuestaDelta[] | null;
 };
+
+const ITEMS_SUS = ['i1', 'i2', 'i3', 'i4', 'i5', 'i6', 'i7', 'i8', 'i9', 'i10'] as const;
+type ItemSus = (typeof ITEMS_SUS)[number];
 
 type FilaFamilia = { id: string; nombre: string; orden: number } & Record<`peso_${Letra}`, number | string>;
 
@@ -61,6 +69,15 @@ export type EvaluacionPanel = {
   origen_final: 'guardado' | 'calculado' | null;
   /** Familias de mayor a menor afinidad con el perfil final. */
   ranking: string[];
+  /** Las 3 primeras familias con su afinidad (%). */
+  top3: { id: string; afinidad: number }[];
+  grado_ciclo: string;
+  /** Solo universitarios. */
+  universidad: string | null;
+  carrera: string | null;
+  /** Respuestas 1–5 de los 10 ítems del SUS (respuesta_sus.i1 … i10). */
+  sus_items: number[] | null;
+  utilidad: number | null;
 };
 
 // Supabase devuelve las relaciones 1 a 1 como objeto o como arreglo según el caso.
@@ -73,10 +90,10 @@ function perfilDe(fila: FilaEvaluacion, prefijo: 'ini' | 'fin'): Perfil | null {
 }
 
 const SELECT_EVALUACION = [
-  'id, estado, motivo_exclusion, iniciada_at, finalizada_at',
+  'id, estado, motivo_exclusion, iniciada_at, finalizada_at, utilidad',
   'ini_r, ini_i, ini_a, ini_s, ini_e, ini_c, fin_r, fin_i, fin_a, fin_s, fin_e, fin_c',
-  'participante!inner(codigo, grupo, edad, tipo_institucion, orientacion_previa, oferta(carrera(familia_id)))',
-  'respuesta_sus(puntaje)',
+  'participante!inner(codigo, grupo, edad, tipo_institucion, orientacion_previa, grado_ciclo, oferta(carrera(nombre, familia_id), institucion(nombre)))',
+  `respuesta_sus(puntaje, ${ITEMS_SUS.join(', ')})`,
   'propuesta_ia(orden, dimension, delta, aceptada)',
 ].join(', ');
 
@@ -111,6 +128,9 @@ export async function leerEvaluaciones(): Promise<{ evaluaciones: EvaluacionPane
     const guardado = perfilDe(f, 'fin');
     const final = guardado ?? (inicial ? perfilActual(inicial, propuestas) : null);
     const sus = uno(f.respuesta_sus);
+    const oferta = uno(p.oferta);
+    const carrera = uno(oferta?.carrera ?? null);
+    const ranking = final ? rankingFamilias(final, familias) : [];
     evaluaciones.push({
       codigo: p.codigo,
       grupo: p.grupo,
@@ -124,11 +144,17 @@ export async function leerEvaluaciones(): Promise<{ evaluaciones: EvaluacionPane
       sus: sus ? Number(sus.puntaje) : null,
       propuestas: propuestas.length,
       aceptadas: propuestas.filter((x) => x.aceptada === true).length,
-      familia_carrera: uno(uno(uno(p.oferta)?.carrera ?? null))?.familia_id ?? null,
+      familia_carrera: carrera?.familia_id ?? null,
       inicial,
       final,
       origen_final: guardado ? 'guardado' : final ? 'calculado' : null,
-      ranking: final ? rankingFamilias(final, familias).map((x) => x.id) : [],
+      ranking: ranking.map((x) => x.id),
+      top3: ranking.slice(0, 3).map((x) => ({ id: x.id, afinidad: x.afinidad })),
+      grado_ciclo: p.grado_ciclo,
+      universidad: uno(oferta?.institucion ?? null)?.nombre ?? null,
+      carrera: carrera?.nombre ?? null,
+      sus_items: sus ? ITEMS_SUS.map((k) => sus[k]) : null,
+      utilidad: f.utilidad,
     });
   }
   return { evaluaciones, familias };
@@ -150,7 +176,7 @@ const redondear = (x: number | null, d = 1) => (x === null ? null : Math.round(x
 const pct = (n: number, total: number): ConteoPct => ({ n, pct: total ? redondear((n / total) * 100) : null });
 
 /** Fecha "YYYY-MM-DD" en hora de Lima. */
-const fechaLima = (iso: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date(iso));
+export const fechaLima = (iso: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date(iso));
 
 const ULTIMAS = 8;
 

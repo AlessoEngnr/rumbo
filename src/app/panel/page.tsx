@@ -3,12 +3,14 @@ import Link from "next/link";
 import { exigirSesion } from "@/lib/panel-sesion";
 import CerrarSesion from "./CerrarSesion";
 import PanelEvaluador from "./PanelEvaluador";
+import { PESTANAS } from "./pestanas";
 
 export const metadata: Metadata = { title: "Panel del evaluador · Rumbo" };
 
 export default async function Panel({ searchParams }: PageProps<"/panel">) {
   await exigirSesion("/panel");
   const { pestana } = await searchParams;
+  const inicial = PESTANAS.find(([p]) => p === pestana)?.[0] ?? "avance";
   return (
     <div className="wrap wide">
       <div className="admin-head">
@@ -23,7 +25,7 @@ export default async function Panel({ searchParams }: PageProps<"/panel">) {
           <CerrarSesion />
         </div>
       </div>
-      <PanelEvaluador inicial={pestana === "resultados" ? "resultados" : "avance"} />
+      <PanelEvaluador inicial={inicial} />
     </div>
   );
 }
