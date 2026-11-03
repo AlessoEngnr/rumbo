@@ -264,7 +264,9 @@ tr.hl td{background:var(--brand-soft)}
 .hb .bars{display:flex;flex-direction:column;gap:2px}
 .hb .tr{display:flex;align-items:center;gap:8px}
 .hb .b{height:9px;border-radius:0 4px 4px 0;min-width:2px}
-.hb .val{font-size:13px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.hb .val{font-size:13px;color:var(--ink-2);font-variant-numeric:tabular-nums;white-space:nowrap}
+/* En celular la etiqueta va encima de sus barras: así las barras usan todo el ancho. */
+@media (max-width:560px){.hb{grid-template-columns:minmax(0,1fr);gap:2px}.hb .lab{white-space:normal}.hb .bars{margin-bottom:8px}}
 .viz{width:100%;height:auto;display:block}
 .panel > svg.viz{max-width:860px}
 .viz text{fill:var(--ink-3);font-family:var(--body);font-size:11.5px}

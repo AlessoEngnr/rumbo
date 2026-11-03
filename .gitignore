@@ -42,3 +42,6 @@ next-env.d.ts
 
 # Se regenera con seed-catalogo.mjs
 data/catalogo/revisar/
+
+# Ids de los datos sintéticos del panel (scripts/sembrar-prueba.mjs)
+data/prueba/

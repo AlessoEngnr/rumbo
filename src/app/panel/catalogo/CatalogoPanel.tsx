@@ -22,24 +22,14 @@ import {
   type FamiliaPanel,
   type RespuestaCarreras,
 } from "@/lib/panel-catalogo";
+import { mensaje, pedir } from "@/lib/pedir";
 import CerrarSesion from "../CerrarSesion";
-
-async function pedir<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, init);
-  // Sesión vencida: al recargar, el servidor lleva al acceso con clave.
-  if (res.status === 401) window.location.reload();
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(json.error ?? "Ocurrió un problema. Intenta de nuevo.");
-  return json as T;
-}
 
 const enviar = (cuerpo: unknown): RequestInit => ({
   method: "PATCH",
   headers: { "Content-Type": "application/json" },
   body: JSON.stringify(cuerpo),
 });
-
-const mensaje = (e: unknown) => (e instanceof Error ? e.message : "Ocurrió un problema. Intenta de nuevo.");
 
 export default function CatalogoPanel() {
   const [departamento, setDepartamento] = useState(DEPARTAMENTO_POR_DEFECTO);
