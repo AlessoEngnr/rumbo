@@ -15,8 +15,8 @@ export type RespuestaItem = { item_numero: number; valor: number };
 /** Perfil inicial por dimensión, de 0 a 100. */
 export type Perfil = Record<Dimension, number>;
 
-/** GET /api/test/respuestas: perfil es null mientras el test no se completa. */
-export type EstadoTest = { respuestas: RespuestaItem[]; perfil: Perfil | null };
+/** GET /api/test/respuestas: perfil es null mientras el test no se completa; estado = evaluacion.estado. */
+export type EstadoTest = { respuestas: RespuestaItem[]; perfil: Perfil | null; estado: "en_curso" | "completa" | "excluida" };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

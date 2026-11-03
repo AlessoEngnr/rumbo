@@ -33,4 +33,9 @@ export async function leerItems(): Promise<ItemTest[]> {
 
 export const ERROR_NO_EXISTE = 'No encontramos tu evaluación. Vuelve a registrarte desde el inicio.';
 export const ERROR_NO_EN_CURSO = 'Tu evaluación ya no está en curso; no se pueden guardar más respuestas.';
+/** 409 de toda ruta que cambie la evaluación (test, respuestas, guía, encuesta) cuando ya está completa. */
+export const ERROR_SESION_TERMINADA = 'Ya terminaste tu sesión; tus respuestas y tu resultado ya no se pueden cambiar.';
+/** Mensaje de 409 según el estado; null si la evaluación sigue en curso. */
+export const errorSiNoEnCurso = (estado: EvaluacionTest['estado']) =>
+  estado === 'en_curso' ? null : estado === 'completa' ? ERROR_SESION_TERMINADA : ERROR_NO_EN_CURSO;
 export const ERROR_YA_COMPLETADO = 'Ya completaste el test; tus respuestas no se pueden cambiar.';

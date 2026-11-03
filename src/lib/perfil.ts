@@ -74,6 +74,19 @@ export function rankingFamilias<F extends FamiliaPesos>(perfil: Perfil, familias
     .sort((a, b) => b.afinidad - a.afinidad || a.orden - b.orden || a.id.localeCompare(b.id));
 }
 
+/**
+ * Resultado al cerrar la sesión (HU12): perfil final (test + propuestas
+ * aceptadas; sin propuestas queda igual al test), código Holland y top 3 de
+ * familias con su afinidad. Es lo que se guarda en fin_*, codigo_holland y top1/2/3.
+ */
+export function resultadoFinal(inicial: Perfil, propuestas: PropuestaDelta[], familias: FamiliaPesos[]) {
+  const perfil = perfilActual(inicial, propuestas);
+  const top3 = rankingFamilias(perfil, familias)
+    .slice(0, 3)
+    .map((f) => ({ id: f.id, afinidad: f.afinidad }));
+  return { perfil, codigo: codigoHolland(perfil), top3 };
+}
+
 export type Coincidencia = "top1" | "top3" | "fuera";
 
 /** Puesto (1 a n) de una familia en el ranking y si cae en el top 1, top 3 o fuera. */
@@ -170,6 +183,8 @@ export type ContrasteCarrera = {
 };
 
 export type RespuestaPerfil = {
+  /** evaluacion.estado: con "completa" la sesión terminó y el perfil es el guardado (fin_*). */
+  estado: "en_curso" | "completa" | "excluida";
   grupo: "pre" | "uni";
   departamento: string;
   inicial: Perfil;

@@ -6,7 +6,7 @@ import StepsBar from "@/components/StepsBar";
 import { CLAVE_EVALUACION } from "@/lib/registro";
 import { ESCALA, TOTAL_ITEMS, type EstadoTest, type ItemTest } from "@/lib/test";
 
-type Fase = "cargando" | "error-carga" | "preguntas" | "completando" | "completado";
+type Fase = "cargando" | "error-carga" | "preguntas" | "completando" | "completado" | "sesion-terminada";
 /** Qué falló al guardar, para reintentar lo mismo. */
 type Fallo = { mensaje: string } & ({ tipo: "responder"; valor: number } | { tipo: "completar" });
 
@@ -77,6 +77,11 @@ export default function MiniTest() {
           const guardadas = Object.fromEntries(estado.respuestas.map((r) => [r.item_numero, r.valor]));
           setItems(items);
           setRespuestas(guardadas);
+          // Sesión cerrada con la encuesta (HU12): ya no acepta cambios.
+          if (estado.estado === "completa") {
+            setFase("sesion-terminada");
+            return;
+          }
           if (estado.perfil) {
             setFase("completado");
             return;
@@ -169,6 +174,26 @@ export default function MiniTest() {
           <div className="actions">
             <Link href="/participar" className="btn btn-primary">
               Ir al registro <Flecha />
+            </Link>
+          </div>
+        </section>
+      </div>
+    );
+  }
+
+  if (fase === "sesion-terminada") {
+    return (
+      <div className="wrap narrow">
+        <StepsBar actual={6} />
+        <section className="card">
+          <h1>Ya terminaste</h1>
+          <p className="sub2">
+            Completaste el test y la encuesta, así que tus respuestas ya no se pueden cambiar. Puedes volver a ver tu
+            resultado.
+          </p>
+          <div className="actions">
+            <Link href="/participar/perfil" className="btn btn-primary">
+              Ver mi resultado <Flecha />
             </Link>
           </div>
         </section>

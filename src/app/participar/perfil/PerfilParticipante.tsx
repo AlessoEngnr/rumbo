@@ -147,6 +147,8 @@ export default function PerfilParticipante() {
   const carreras = p.carreras[primera.id] ?? [];
   const visibles = verTodas ? carreras : carreras.slice(0, MAX_CARRERAS);
   const lugar = nombrePropio(p.departamento);
+  // Sesión cerrada con la encuesta (HU12): resultado final, solo lectura.
+  const terminada = p.estado === "completa";
 
   return (
     <div className="char">
@@ -157,7 +159,7 @@ export default function PerfilParticipante() {
         <section className="card summary" aria-label="Resumen de tu perfil">
           <div style={{ display: "flex", flexDirection: "column", gap: 14, minWidth: 0 }}>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
-              <span className="eyebrow">Tu perfil</span>
+              <span className="eyebrow">{terminada ? "Tu resultado final" : "Tu perfil"}</span>
               {p.codigo.map((d) => (
                 <Letra key={d} d={d} />
               ))}
@@ -165,13 +167,15 @@ export default function PerfilParticipante() {
             </div>
             <h1 style={{ overflowWrap: "anywhere" }}>{p.nombre}</h1>
             <p className="sub2">
-              Destacas en {listaNombres(p.codigo)}. Tu guía podrá proponerte ajustes según lo que le cuentes; tú decides si
-              los aplicas.
+              Destacas en {listaNombres(p.codigo)}.{" "}
+              {terminada
+                ? "Recuerda: tu resultado es una orientación para explorar, no una decisión."
+                : "Tu guía podrá proponerte ajustes según lo que le cuentes; tú decides si los aplicas."}
             </p>
           </div>
           <figure style={{ margin: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: 6 }}>
             <Radar valores={p.actual} base={p.inicial} max={240} />
-            <figcaption className="muted xs">Punteado: tu test · Relleno: tu perfil actual</figcaption>
+            <figcaption className="muted xs">Punteado: tu test · Relleno: tu perfil {terminada ? "final" : "actual"}</figcaption>
           </figure>
         </section>
 
@@ -179,7 +183,9 @@ export default function PerfilParticipante() {
         <section style={{ display: "flex", flexDirection: "column", gap: 12 }} aria-labelledby="h-dims">
           <div className="sec-head">
             <h2 id="h-dims">Tus dimensiones</h2>
-            <span className="muted small">De 0 a 100 · solo cambian con las propuestas de tu guía</span>
+            <span className="muted small">
+              De 0 a 100 · {terminada ? "resultado guardado al terminar" : "solo cambian con las propuestas de tu guía"}
+            </span>
           </div>
           <ul className="dims" style={{ listStyle: "none", margin: 0, padding: 0 }}>
             {DIMENSIONES.map((d) => {
@@ -215,7 +221,7 @@ export default function PerfilParticipante() {
         <section style={{ display: "flex", flexDirection: "column", gap: 12 }} aria-labelledby="h-fams">
           <div className="sec-head">
             <h2 id="h-fams">Familias sugeridas</h2>
-            <span className="muted small">Afinidad según tu perfil actual</span>
+            <span className="muted small">Afinidad según tu perfil {terminada ? "final" : "actual"}</span>
           </div>
           <div className="fams">
             {top3.map((f, i) => (
@@ -327,7 +333,11 @@ export default function PerfilParticipante() {
             <span className="muted small">Punto de partida: tu mini test</span>
           </div>
           {p.historial.length === 0 ? (
-            <p className="muted">Tu guía te propondrá ajustes según lo que le cuentes.</p>
+            <p className="muted">
+              {terminada
+                ? "No aplicaste ajustes de la guía: tu resultado es el de tu mini test."
+                : "Tu guía te propondrá ajustes según lo que le cuentes."}
+            </p>
           ) : (
             <ol className="careers" style={{ listStyle: "none", margin: 0, padding: 0 }}>
               {p.historial.map((h) => (
@@ -353,11 +363,15 @@ export default function PerfilParticipante() {
           )}
         </section>
 
-        <div className="actions end">
-          <Link href="/participar/encuesta" className="btn btn-primary">
-            Terminar y responder la encuesta <Flecha />
-          </Link>
-        </div>
+        {terminada ? (
+          <p className="chip chip-good">Ya terminaste tu sesión: este resultado quedó guardado y no se puede cambiar.</p>
+        ) : (
+          <div className="actions end">
+            <Link href="/participar/encuesta" className="btn btn-primary">
+              Terminar y responder la encuesta <Flecha />
+            </Link>
+          </div>
+        )}
       </main>
 
       {/* Columna reservada para la guía con IA (HU10) */}
@@ -371,7 +385,11 @@ export default function PerfilParticipante() {
             <div className="muted xs">Propone cambios; tú decides si los aplicas</div>
           </div>
         </div>
-        <p className="muted small">Aquí conversarás con tu guía. Se implementa en HU10.</p>
+        <p className="muted small">
+          {terminada
+            ? "Tu sesión terminó: la guía ya no propone cambios."
+            : "Aquí conversarás con tu guía. Se implementa en HU10."}
+        </p>
       </aside>
     </div>
   );

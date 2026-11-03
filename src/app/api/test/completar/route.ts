@@ -1,12 +1,13 @@
 import { db } from '@/lib/supabase';
 import { DIMENSIONES, ERROR_EVALUACION, TOTAL_ITEMS, calcularPerfil, evaluacionValida, type RespuestaItem } from '@/lib/test';
-import { ERROR_NO_EN_CURSO, ERROR_NO_EXISTE, columnaIni, leerEvaluacion, leerItems } from '@/lib/test-servidor';
+import { ERROR_NO_EXISTE, columnaIni, errorSiNoEnCurso, leerEvaluacion, leerItems } from '@/lib/test-servidor';
 
 export const dynamic = 'force-dynamic';
 
 // POST /api/test/completar { evaluacion_id } → { perfil: { R, I, A, S, E, C } }
 // Calcula el perfil inicial con las 30 respuestas y lo guarda en ini_r … ini_c.
-// Si ya estaba calculado, devuelve el mismo sin recalcular.
+// Si ya estaba calculado, devuelve el mismo sin recalcular. Con la sesión
+// cerrada (completa o excluida) responde 409.
 export async function POST(request: Request) {
   let cuerpo: unknown;
   try {
@@ -20,8 +21,9 @@ export async function POST(request: Request) {
   try {
     const evaluacion = await leerEvaluacion(id);
     if (!evaluacion) return Response.json({ error: ERROR_NO_EXISTE }, { status: 404 });
+    const cerrada = errorSiNoEnCurso(evaluacion.estado);
+    if (cerrada) return Response.json({ error: cerrada }, { status: 409 });
     if (evaluacion.perfil) return Response.json({ perfil: evaluacion.perfil });
-    if (evaluacion.estado !== 'en_curso') return Response.json({ error: ERROR_NO_EN_CURSO }, { status: 409 });
 
     const [items, { data, error }] = await Promise.all([
       leerItems(),

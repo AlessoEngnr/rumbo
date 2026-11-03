@@ -17,7 +17,8 @@ import {
 
 export const dynamic = 'force-dynamic';
 
-type FilaEvaluacion = Record<`ini_${'r' | 'i' | 'a' | 's' | 'e' | 'c'}`, number | null> & {
+type FilaEvaluacion = Record<`${'ini' | 'fin'}_${'r' | 'i' | 'a' | 's' | 'e' | 'c'}`, number | null> & {
+  estado: RespuestaPerfil['estado'];
   participante: { grupo: 'pre' | 'uni'; departamento: string | null; carrera_actual_oferta_id: string | null } | null;
 };
 
@@ -52,7 +53,8 @@ const conflicto = (cuerpo: ErrorPerfil) => Response.json(cuerpo, { status: 409 }
 // Perfil actual (test + propuestas aceptadas de la guía), código Holland,
 // afinidad con las 8 familias, carreras de las 3 primeras con oferta en el
 // departamento del participante, contraste con la carrera actual (universitarios)
-// e historial de propuestas.
+// e historial de propuestas. Con la sesión completa (HU12) el perfil es el
+// guardado en fin_* y la pantalla queda en solo lectura.
 export async function GET(request: Request) {
   const id = new URL(request.url).searchParams.get('evaluacion');
   if (!evaluacionValida(id)) return Response.json({ error: ERROR_EVALUACION }, { status: 400 });
@@ -60,7 +62,9 @@ export async function GET(request: Request) {
   try {
     const { data: ev, error: errE } = await db
       .from('evaluacion')
-      .select('ini_r, ini_i, ini_a, ini_s, ini_e, ini_c, participante(grupo, departamento, carrera_actual_oferta_id)')
+      .select(
+        'estado, ini_r, ini_i, ini_a, ini_s, ini_e, ini_c, fin_r, fin_i, fin_a, fin_s, fin_e, fin_c, participante(grupo, departamento, carrera_actual_oferta_id)',
+      )
       .eq('id', id)
       .maybeSingle<FilaEvaluacion>();
     if (errE) throw new Error(errE.message);
@@ -107,7 +111,11 @@ export async function GET(request: Request) {
     }));
     const propuestas = (propRes.data ?? []) as FilaPropuesta[];
 
-    const actual = perfilActual(inicial, propuestas);
+    const fin = (d: Dimension) => ev[`fin_${d.toLowerCase() as Lowercase<Dimension>}`];
+    const guardado = DIMENSIONES.every((d) => fin(d) !== null)
+      ? (Object.fromEntries(DIMENSIONES.map((d) => [d, fin(d)])) as Perfil)
+      : null;
+    const actual = ev.estado === 'completa' && guardado ? guardado : perfilActual(inicial, propuestas);
     const codigo = codigoHolland(actual);
     const ranking = rankingFamilias(actual, familias);
     const top3 = ranking.slice(0, 3).map((f) => f.id);
@@ -136,6 +144,7 @@ export async function GET(request: Request) {
     }
 
     const cuerpo: RespuestaPerfil = {
+      estado: ev.estado,
       grupo: participante.grupo,
       departamento,
       inicial,

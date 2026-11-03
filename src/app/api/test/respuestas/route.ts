@@ -1,16 +1,11 @@
 import type { NextRequest } from 'next/server';
 import { db } from '@/lib/supabase';
 import { ERROR_EVALUACION, evaluacionValida, validarRespuesta, type EstadoTest, type RespuestaItem } from '@/lib/test';
-import {
-  ERROR_NO_EN_CURSO,
-  ERROR_NO_EXISTE,
-  ERROR_YA_COMPLETADO,
-  leerEvaluacion,
-} from '@/lib/test-servidor';
+import { ERROR_NO_EXISTE, ERROR_YA_COMPLETADO, errorSiNoEnCurso, leerEvaluacion } from '@/lib/test-servidor';
 
 export const dynamic = 'force-dynamic';
 
-// GET /api/test/respuestas?evaluacion=<id> → { respuestas, perfil } para retomar el test.
+// GET /api/test/respuestas?evaluacion=<id> → { respuestas, perfil, estado } para retomar el test.
 export async function GET(request: NextRequest) {
   const id = request.nextUrl.searchParams.get('evaluacion');
   if (!evaluacionValida(id)) return Response.json({ error: ERROR_EVALUACION }, { status: 400 });
@@ -26,7 +21,11 @@ export async function GET(request: NextRequest) {
       .order('item_numero');
     if (error) throw new Error(error.message);
 
-    const estado: EstadoTest = { respuestas: (data ?? []) as RespuestaItem[], perfil: evaluacion.perfil };
+    const estado: EstadoTest = {
+      respuestas: (data ?? []) as RespuestaItem[],
+      perfil: evaluacion.perfil,
+      estado: evaluacion.estado,
+    };
     return Response.json(estado);
   } catch (e) {
     console.error('GET /api/test/respuestas', e);
@@ -49,7 +48,8 @@ export async function PUT(request: Request) {
   try {
     const evaluacion = await leerEvaluacion(d.evaluacion_id);
     if (!evaluacion) return Response.json({ error: ERROR_NO_EXISTE }, { status: 404 });
-    if (evaluacion.estado !== 'en_curso') return Response.json({ error: ERROR_NO_EN_CURSO }, { status: 409 });
+    const cerrada = errorSiNoEnCurso(evaluacion.estado);
+    if (cerrada) return Response.json({ error: cerrada }, { status: 409 });
     // Con el perfil ya calculado, cambiar una respuesta lo dejaría desfasado.
     if (evaluacion.perfil) return Response.json({ error: ERROR_YA_COMPLETADO }, { status: 409 });
 
