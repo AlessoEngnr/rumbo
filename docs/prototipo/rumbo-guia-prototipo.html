@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rumbo · Guía (prototipo v3)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --accion:#0F6E66; --accion-hover:#0B5852; --accion-suave:#E3F1EF; --accion-borde:#BFE0DB;
+  --texto:#1D2329; --texto-2:#4B5560; --texto-3:#6B7580;
+  --fondo:#F5F6F7; --superficie:#FFFFFF; --borde:#DDE1E5; --borde-2:#C5CBD1;
+  --sube:#16794C; --sube-bg:#E4F4EB; --baja:#B4372A; --baja-bg:#FBE7E4;
+  --aviso-bg:#FFF6E0; --aviso:#7A5300;
+  --radio:10px; --radio-g:14px;
+  --f-tit:"Plus Jakarta Sans",system-ui,sans-serif;
+  --f-txt:"Atkinson Hyperlegible Next","Atkinson Hyperlegible",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font-family:var(--f-txt);font-size:15px;line-height:1.5;color:var(--texto);background:var(--fondo)}
+h1,h2,h3,h4{font-family:var(--f-tit);margin:0;line-height:1.25}
+h2{font-size:18px;font-weight:700}
+h3{font-size:15px;font-weight:700}
+h4{font-size:13px;font-weight:600;color:var(--texto-2)}
+button{font:inherit;cursor:pointer;color:inherit}
+p{margin:0}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+:focus-visible{outline:3px solid #7FC4BC;outline-offset:2px}
+.nota-p{font-size:12px;color:var(--texto-3)}
+
+/* Barra superior */
+.topbar{height:56px;display:flex;align-items:center;gap:12px;padding:0 20px;background:var(--superficie);border-bottom:1px solid var(--borde)}
+.logo{font-family:var(--f-tit);font-weight:700;font-size:18px;color:var(--accion);display:flex;align-items:center;gap:8px}
+.logo span{width:26px;height:26px;border-radius:8px;background:var(--accion);display:inline-block}
+.topbar .codigo{margin-left:auto;font-size:13px;color:var(--texto-2);background:var(--fondo);padding:4px 10px;border-radius:999px}
+.btn-rail{display:none}
+
+/* Distribución */
+.app{display:grid;grid-template-columns:300px minmax(0,1fr) 380px;height:calc(100vh - 56px)}
+.rail,.stage,.chat{min-height:0;overflow:auto}
+.rail{background:var(--superficie);border-right:1px solid var(--borde);padding:16px;display:flex;flex-direction:column;gap:16px}
+.stage{padding:0 24px 32px}
+.chat{background:var(--superficie);border-left:1px solid var(--borde);display:flex;flex-direction:column;overflow:hidden}
+
+/* Rail */
+.rail-bloque{display:flex;flex-direction:column;gap:8px}
+.rail-bloque + .rail-bloque{padding-top:16px;border-top:1px solid var(--borde)}
+.rail-cab{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.cuenta{font-size:12px;color:var(--texto-3)}
+.rank-fila{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:8px;align-items:center;font-size:14px;padding:6px 8px;border-radius:8px}
+.rank-fila.top{background:var(--accion-suave)}
+.rank-pos{font-weight:700;color:var(--texto-3)}
+.delta{font-size:12px;font-weight:700;padding:1px 7px;border-radius:999px;white-space:nowrap}
+.delta.sube{color:var(--sube);background:var(--sube-bg)}
+.delta.baja{color:var(--baja);background:var(--baja-bg)}
+.delta.cero{color:var(--texto-3);background:var(--fondo)}
+.holland{display:flex;gap:6px;align-items:center}
+.holland b{font-family:var(--f-tit);font-size:14px;width:28px;height:28px;border-radius:8px;display:grid;place-items:center}
+.vacio{font-size:13px;color:var(--texto-3);border:1px dashed var(--borde-2);border-radius:var(--radio);padding:8px 10px}
+
+/* Nota (pieza común: rail y lienzo) */
+.nota{border:1px solid var(--borde);border-radius:var(--radio);padding:8px 10px;font-size:13px;background:var(--superficie);display:flex;flex-direction:column;gap:3px}
+.nota.nueva{animation:brillo 1.4s ease}
+@keyframes brillo{0%{background:#E3F1EF}100%{background:var(--superficie)}}
+.nota .cab{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.nota .obj{font-weight:700;font-size:12px;color:var(--texto-2)}
+.nota .res{color:var(--texto)}
+.nota .cita{color:var(--texto-3);font-style:italic}
+.origen{font-size:11px;padding:1px 6px;border-radius:999px;background:var(--fondo);color:var(--texto-3);white-space:nowrap}
+.origen.tu{background:var(--accion-suave);color:var(--accion)}
+.valor-pill{font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;width:fit-content}
+.valor-pill.sube{background:var(--sube-bg);color:var(--sube)}
+.valor-pill.baja{background:var(--baja-bg);color:var(--baja)}
+.valor-pill.cero{background:var(--fondo);color:var(--texto-2)}
+.lapiz{border:0;background:none;padding:2px 4px;font-size:12px;font-weight:700;color:var(--accion);text-decoration:underline}
+.editor{display:flex;flex-direction:column;gap:6px;margin-top:4px}
+.editor textarea,.editor select{font:inherit;font-size:13px;padding:6px 8px;border:1px solid var(--borde-2);border-radius:8px;width:100%}
+.editor textarea{min-height:56px;resize:vertical}
+.editor .btns{display:flex;gap:6px;justify-content:flex-end}
+
+/* Stepper */
+.stepper{position:sticky;top:0;z-index:2;background:var(--fondo);padding:16px 0 12px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.paso{border:0;background:none;padding:0;text-align:left;display:flex;flex-direction:column;gap:6px;color:var(--texto-3)}
+.paso .linea{height:5px;border-radius:3px;background:var(--borde)}
+.paso .et{font-size:12px;display:flex;gap:6px;align-items:baseline}
+.paso .et b{font-family:var(--f-tit)}
+.paso.hecho .linea{background:#7FC4BC}
+.paso.hecho{color:var(--texto-2)}
+.paso.actual .linea{background:var(--accion)}
+.paso.actual{color:var(--accion);font-weight:700}
+.paso[disabled]{cursor:not-allowed}
+
+/* Lienzo */
+.fase{display:none;flex-direction:column;gap:16px}
+.fase.activa{display:flex}
+.fase-cab{display:flex;flex-direction:column;gap:4px;margin-top:4px}
+.fase-cab p{color:var(--texto-2)}
+.card{background:var(--superficie);border:1px solid var(--borde);border-radius:var(--radio-g);padding:16px;display:flex;flex-direction:column;gap:12px}
+.card-cab{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.pendientes{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px}
+.pend{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:var(--superficie);border:1px solid var(--borde);color:var(--texto-2)}
+.pend::before{content:"";width:8px;height:8px;border-radius:50%;border:2px solid var(--borde-2)}
+.pend.ok{color:var(--sube);border-color:#BFE2CF;background:var(--sube-bg)}
+.pend.ok::before{background:var(--sube);border-color:var(--sube)}
+.pend.ahora{color:var(--accion);border-color:var(--accion);font-weight:700}
+.pend.ahora::before{border-color:var(--accion)}
+.btn{border:1px solid var(--borde-2);background:var(--superficie);border-radius:var(--radio);padding:8px 14px;font-weight:700}
+.btn:hover{background:var(--fondo)}
+.btn.prim{background:var(--accion);border-color:var(--accion);color:#fff}
+.btn.prim:hover{background:var(--accion-hover)}
+.btn.prim[aria-disabled="true"]{background:#9CC9C3;border-color:#9CC9C3;cursor:not-allowed}
+.btn.sel{border-color:var(--accion);background:var(--accion-suave);color:var(--accion)}
+.btn.mini{padding:4px 10px;font-size:13px}
+.acciones-fase{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+
+/* Fase 1: familias */
+.fam-lista{display:flex;flex-direction:column;gap:4px}
+.fam-fila{border:1px solid transparent;border-radius:var(--radio);background:none;padding:8px 10px;display:grid;grid-template-columns:minmax(0,1fr) minmax(80px,160px) 34px 20px;gap:10px;align-items:center;text-align:left;width:100%}
+.fam-fila:hover{background:var(--fondo)}
+.fam-fila.top{background:var(--accion-suave)}
+.fam-fila[aria-expanded="true"]{border-color:var(--accion-borde)}
+.fam-fila .barra{height:8px;border-radius:4px;background:var(--fondo);overflow:hidden}
+.fam-fila.top .barra{background:#fff}
+.fam-fila .barra i{display:block;height:100%;background:var(--accion);border-radius:4px}
+.fam-fila .chev{color:var(--texto-3);font-size:14px}
+.badge-top{font-size:11px;font-weight:700;color:var(--accion);margin-left:6px}
+.fam-detalle{margin:4px 0 8px 10px;padding:12px;border-left:3px solid var(--accion-borde);display:flex;flex-direction:column;gap:10px;font-size:14px}
+.fam-detalle dl{margin:0;display:grid;grid-template-columns:120px minmax(0,1fr);gap:4px 12px}
+.fam-detalle dt{color:var(--texto-3);font-size:13px}
+.fam-detalle dd{margin:0}
+.car-oferta{display:flex;flex-wrap:wrap;gap:6px}
+.car-add{border:1px solid var(--borde-2);background:var(--superficie);border-radius:999px;padding:4px 10px;font-size:13px}
+.car-add[aria-pressed="true"]{border-color:var(--accion);background:var(--accion-suave);color:var(--accion);font-weight:700}
+.buscador{position:relative}
+.buscador input{width:100%;font:inherit;padding:9px 12px;border:1px solid var(--borde-2);border-radius:var(--radio)}
+.resultados{position:absolute;left:0;right:0;top:calc(100% + 4px);background:var(--superficie);border:1px solid var(--borde);border-radius:var(--radio);box-shadow:0 8px 24px rgba(0,0,0,.08);z-index:5;max-height:220px;overflow:auto}
+.resultados button{display:flex;justify-content:space-between;width:100%;border:0;background:none;padding:8px 12px;text-align:left;font-size:14px}
+.resultados button:hover,.resultados button:focus{background:var(--fondo)}
+.resultados small{color:var(--texto-3)}
+.mente{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.mente-card{border:1px solid var(--borde);border-radius:var(--radio-g);padding:12px;display:flex;flex-direction:column;gap:8px;background:var(--superficie)}
+.mente-card.ahora{border-color:var(--accion);box-shadow:0 0 0 2px var(--accion-suave)}
+.mente-card .cab{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.mente-card .fam{font-size:12px;color:var(--texto-3)}
+.quitar{border:0;background:none;color:var(--texto-3);font-size:18px;line-height:1;padding:0 4px}
+.porque-vacio{font-size:13px;color:var(--texto-3);font-style:italic}
+.chips-op{display:flex;flex-wrap:wrap;gap:8px}
+.chip-op{border:1px solid var(--borde-2);background:var(--superficie);border-radius:999px;padding:6px 12px;font-size:14px}
+.chip-op[aria-pressed="true"]{border-color:var(--accion);background:var(--accion-suave);color:var(--accion);font-weight:700}
+
+/* Fase 2 */
+.focos{display:flex;gap:8px;flex-wrap:wrap}
+.foco{border:1px solid var(--borde);background:var(--superficie);border-radius:999px;padding:6px 12px;font-size:14px;display:inline-flex;gap:8px;align-items:center}
+.foco[aria-selected="true"]{background:var(--texto);border-color:var(--texto);color:#fff;font-weight:700}
+.foco .prog{font-size:11px;padding:0 6px;border-radius:999px;background:var(--fondo);color:var(--texto-2)}
+.foco[aria-selected="true"] .prog{background:rgba(255,255,255,.2);color:#fff}
+.foco .prog.ok{background:var(--sube-bg);color:var(--sube)}
+.datos{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.dato{background:var(--superficie);border:1px solid var(--borde);border-radius:var(--radio);padding:10px 12px;display:flex;flex-direction:column;gap:4px}
+.dato .k{font-size:12px;color:var(--texto-3)}
+.dato .v{font-family:var(--f-tit);font-weight:700;font-size:15px}
+.dato .v.sin{font-family:var(--f-txt);font-weight:400;font-style:italic;color:var(--texto-3);font-size:14px}
+.fuente{display:inline-flex;align-items:center;gap:4px;font-size:11px;color:var(--texto-2);background:var(--superficie);border:1px solid var(--borde);border-radius:999px;padding:1px 8px;width:fit-content}
+.fuente::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--accion)}
+.info-2{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;font-size:14px}
+.info-2 h4{margin-bottom:4px}
+.realidad{border-radius:var(--radio-g);padding:16px;display:flex;flex-direction:column;gap:10px}
+.realidad.duro{background:#FFF4F1;border:1px solid #F3CFC6}
+.realidad.engancha{background:#F0F8F4;border:1px solid #CBE7D7}
+.realidad.ahora{box-shadow:0 0 0 3px var(--accion-suave);border-color:var(--accion)}
+.realidad .tipo{font-size:12px;font-weight:700;letter-spacing:.02em}
+.realidad.duro .tipo{color:var(--baja)}
+.realidad.engancha .tipo{color:var(--sube)}
+.reacciones{display:flex;flex-wrap:wrap;gap:8px}
+.porque-box{background:rgba(255,255,255,.7);border-radius:var(--radio);padding:8px 10px;display:flex;flex-direction:column;gap:4px}
+.porque-box h4{font-size:12px}
+
+/* Fases 3-5 */
+.opciones{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.opcion{border:1px solid var(--borde);border-radius:var(--radio-g);padding:14px;display:flex;flex-direction:column;gap:8px;background:var(--superficie)}
+.opcion .fam{font-size:12px;color:var(--texto-3)}
+.slots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.slot{border:2px dashed var(--borde-2);border-radius:var(--radio-g);min-height:56px;display:grid;place-items:center;font-size:14px;color:var(--texto-3);padding:8px;text-align:center}
+.slot.lleno{border:2px solid var(--accion);color:var(--accion);font-weight:700;background:var(--accion-suave)}
+.tabla-wrap{overflow-x:auto;border:1px solid var(--borde);border-radius:var(--radio-g);background:var(--superficie)}
+table{border-collapse:collapse;width:100%;min-width:520px;font-size:14px}
+th,td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--borde);vertical-align:top}
+thead th{font-family:var(--f-tit);background:var(--fondo)}
+tbody th{font-weight:400;color:var(--texto-2);width:170px}
+tr:last-child th,tr:last-child td{border-bottom:0}
+.sin-dato{color:var(--texto-3);font-style:italic}
+.cierre{background:var(--accion-suave);border:1px solid var(--accion-borde);border-radius:var(--radio-g);padding:16px;display:flex;flex-direction:column;gap:10px}
+
+/* Chat */
+.chat-cab{padding:14px 16px;border-bottom:1px solid var(--borde);display:flex;align-items:center;gap:10px}
+.avatar{width:32px;height:32px;border-radius:50%;background:var(--accion);color:#fff;display:grid;place-items:center;font-family:var(--f-tit);font-weight:700;font-size:14px;flex:none}
+.chat-cab small{display:block;font-size:12px;color:var(--texto-3)}
+.siguiente{display:inline-block;margin-top:4px;font-size:11px;font-weight:700;color:var(--accion);background:var(--accion-suave);padding:2px 8px;border-radius:999px;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.siguiente[hidden]{display:none}
+.mensajes{flex:1;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:10px}
+.msg{max-width:88%;padding:10px 12px;border-radius:14px;font-size:14px;white-space:pre-line}
+.msg.ia{background:var(--fondo);border-top-left-radius:4px;align-self:flex-start}
+.msg.tu{background:var(--accion);color:#fff;border-top-right-radius:4px;align-self:flex-end}
+.evento{align-self:center;font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px;text-align:center}
+.evento.baja{background:var(--baja-bg);color:var(--baja)}
+.evento.sube{background:var(--sube-bg);color:var(--sube)}
+.evento.info{background:var(--fondo);color:var(--texto-2)}
+.escribiendo{align-self:flex-start;font-size:13px;color:var(--texto-3);padding:4px 12px}
+.sugerencias{padding:8px 16px;display:flex;gap:6px;flex-wrap:wrap;border-top:1px solid var(--borde)}
+.sug{border:1px solid var(--borde-2);background:var(--superficie);border-radius:999px;padding:5px 10px;font-size:13px;color:var(--texto-2);text-align:left}
+.sug:hover{border-color:var(--accion);color:var(--accion)}
+.redactar{padding:12px 16px 16px;display:flex;gap:8px}
+.redactar input{flex:1;min-width:0;font:inherit;padding:10px 12px;border:1px solid var(--borde-2);border-radius:var(--radio)}
+.limite{font-size:11px;color:var(--texto-3);padding:0 16px 10px}
+
+/* Pestañas móvil */
+.mtabs{display:none}
+
+@media (max-width:1279px){
+  .app{grid-template-columns:minmax(0,1fr) 360px}
+  .rail{position:fixed;top:56px;left:0;bottom:0;width:320px;z-index:20;transform:translateX(-100%);visibility:hidden;transition:transform .2s ease,visibility .2s}
+  .rail.abierto{transform:none;visibility:visible;box-shadow:4px 0 24px rgba(0,0,0,.12)}
+  .btn-rail{display:inline-flex;border:1px solid var(--borde-2);background:var(--superficie);border-radius:999px;padding:5px 12px;font-size:13px;font-weight:700}
+}
+@media (max-width:899px){
+  .topbar{padding:0 12px}
+  .topbar .codigo,.btn-rail{display:none}
+  .app{display:block;height:calc(100vh - 56px - 52px)}
+  .rail,.stage,.chat{display:none;height:100%}
+  .rail{position:static;transform:none;visibility:visible;width:auto;box-shadow:none;border:0}
+  .app[data-tab="chat"] .chat{display:flex;border:0}
+  .app[data-tab="fase"] .stage{display:block;padding:0 12px 24px}
+  .app[data-tab="ti"] .rail{display:flex}
+  .mtabs{display:grid;grid-template-columns:repeat(3,1fr);height:52px;background:var(--superficie);border-top:1px solid var(--borde)}
+  .mtabs button{border:0;background:none;font-size:13px;font-weight:700;color:var(--texto-3)}
+  .mtabs button[aria-selected="true"]{color:var(--accion);box-shadow:inset 0 3px 0 var(--accion)}
+  .stepper{gap:4px}
+  .paso .et span{display:none}
+  .slots{grid-template-columns:1fr}
+  .fam-fila{grid-template-columns:minmax(0,1fr) 60px 30px 16px;gap:8px}
+  .fam-detalle dl{grid-template-columns:1fr}
+}
+
+/* v3: lugares */
+.fila-lugar{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.campo{display:flex;flex-direction:column;gap:4px;min-width:160px;flex:1}
+.campo label{font-size:12px;color:var(--texto-3);font-weight:700}
+.campo select{font:inherit;padding:8px 10px;border:1px solid var(--borde-2);border-radius:var(--radio);background:var(--superficie)}
+.campo.ahora select{border-color:var(--accion);box-shadow:0 0 0 2px var(--accion-suave)}
+.lugares{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.lugar-card{border:1px solid var(--borde);border-radius:var(--radio-g);padding:12px;display:flex;flex-direction:column;gap:6px;background:var(--superficie)}
+.lugar-card.ahora{border-color:var(--accion);box-shadow:0 0 0 2px var(--accion-suave)}
+.lugar-card .cab{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.viaje{font-family:var(--f-tit);font-weight:700;font-size:15px}
+.frecuencia{font-size:13px;color:var(--texto-2)}
+.estimado{font-size:11px;color:var(--texto-3)}
+.oferta-lugar{font-size:12px;color:var(--texto-3)}
+.donde{display:flex;flex-direction:column;gap:8px}
+.donde-fila{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1.6fr);gap:10px;align-items:baseline;font-size:14px;padding:8px 0;border-bottom:1px solid var(--borde)}
+.donde-fila:last-child{border-bottom:0}
+.paso.pordefinir .et span::after{content:" · por definir";font-weight:400}
+@media (max-width:899px){.donde-fila{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<h1 class="sr-only">Rumbo: guía de orientación vocacional</h1>
+
+<header class="topbar">
+  <div class="logo"><span aria-hidden="true"></span>Rumbo</div>
+  <button class="btn-rail" id="btnRail" aria-expanded="false" aria-controls="rail">Lo que sé de ti</button>
+  <div class="codigo">Prototipo v3 · datos de ejemplo · P-012</div>
+</header>
+
+<div class="app" id="app" data-tab="chat">
+  <aside class="rail" id="rail" aria-label="Lo que sé de ti"></aside>
+
+  <main class="stage" id="stage" aria-label="Fase actual">
+    <nav class="stepper" aria-label="Fases de la guía" id="stepper"></nav>
+    <section class="fase" data-fase="1" id="f1"></section>
+    <section class="fase" data-fase="2" id="f2"></section>
+  </main>
+
+  <aside class="chat" id="chat" aria-label="Conversación con Rumbo">
+    <div class="chat-cab">
+      <div class="avatar" aria-hidden="true">R</div>
+      <div style="min-width:0"><b>Rumbo</b><small id="chatFase"></small><span class="siguiente" id="siguiente" title="Lo que Rumbo va a preguntar ahora"></span></div>
+    </div>
+    <div class="mensajes" id="mensajes" aria-live="polite"></div>
+    <div class="sugerencias" id="sugerencias"></div>
+    <form class="redactar" id="form">
+      <label class="sr-only" for="txt">Escribe tu mensaje</label>
+      <input id="txt" placeholder="Escribe o elige una sugerencia" autocomplete="off" maxlength="600">
+      <button class="btn prim" type="submit">Enviar</button>
+    </form>
+    <p class="limite">Prototipo: respuestas simuladas, cifras y tiempos de ejemplo. En el sistema real responde Gemini con datos verificados.</p>
+  </aside>
+</div>
+
+<nav class="mtabs" role="tablist" aria-label="Secciones">
+  <button role="tab" aria-selected="true" data-tab="chat">Chat</button>
+  <button role="tab" aria-selected="false" data-tab="fase">Fase <span id="mtabFase">1/5</span></button>
+  <button role="tab" aria-selected="false" data-tab="ti">Sobre ti</button>
+</nav>
+
+<script>
+/* =================== DATOS DE EJEMPLO =================== */
+const FASES=["Punto de partida","Conoce la realidad","Abre y elige","Pon en la balanza","Tu plan"];
+const FASES_LISTAS=2;
+const FAM={
+  sal:{n:"Salud",base:78,hace:"Prevenir, diagnosticar y tratar problemas de salud de las personas.",cursos:"Anatomía, Fisiología, Bioquímica, prácticas en hospitales.",trabajo:"Hospitales, clínicas, centros de salud, laboratorios.",perfil:{estudios:"largos_ok",lugar:"dispuesto_mudarse",horario:"mixto",personas:"personas_ok"}},
+  nat:{n:"Ciencias Naturales",base:74,hace:"Investigar cómo funcionan los seres vivos, la materia y el ambiente.",cursos:"Biología, Química, Estadística, laboratorio y campo.",trabajo:"Laboratorios, universidades, empresas ambientales, campo.",perfil:{personas:"datos_cosas",horario:"predecible"}},
+  ing:{n:"Ingeniería y tecnología",base:71,hace:"Diseñar, construir y mejorar sistemas, máquinas y procesos.",cursos:"Matemática, Física, Programación, proyectos.",trabajo:"Empresas, industria, startups, obras, consultoras.",perfil:{horario:"predecible",personas:"datos_cosas"}},
+  soc:{n:"Ciencias Sociales",base:66,hace:"Entender a las personas y la sociedad para mejorar su vida.",cursos:"Sociología, Psicología social, Investigación, Estadística.",trabajo:"ONG, Estado, empresas, comunidades.",perfil:{personas:"personas_ok"}},
+  edu:{n:"Educación",base:58,hace:"Enseñar y acompañar el aprendizaje de niños, jóvenes o adultos.",cursos:"Didáctica, Psicología del desarrollo, prácticas en colegios.",trabajo:"Colegios, institutos, academias, programas educativos.",perfil:{horario:"predecible",personas:"personas_ok"}},
+  art:{n:"Arte y diseño",base:55,hace:"Crear piezas visuales, espacios, productos o experiencias.",cursos:"Dibujo, Diseño, Historia del arte, software de diseño.",trabajo:"Estudios, agencias, freelance, empresas.",perfil:{ingresos:"altos_con_riesgo",autonomia:"decidir_solo"}},
+  der:{n:"Derecho y Ciencia Política",base:41,hace:"Asesorar, defender y resolver conflictos con base en las leyes.",cursos:"Derecho Civil, Penal, Constitucional, Argumentación.",trabajo:"Estudios de abogados, empresas, Estado, Poder Judicial.",perfil:{personas:"personas_ok"}},
+  neg:{n:"Negocios",base:33,hace:"Organizar empresas, dinero y personas para que funcionen y crezcan.",cursos:"Contabilidad, Finanzas, Marketing, Gestión.",trabajo:"Empresas, bancos, emprendimientos, Estado.",perfil:{ingresos:"altos_con_riesgo"}}
+};
+/* Departamentos (capital, coordenadas aproximadas) */
+const DEPS={"Amazonas":["Chachapoyas",-6.23,-77.87],"Áncash":["Huaraz",-9.53,-77.53],"Apurímac":["Abancay",-13.64,-72.88],"Arequipa":["Arequipa",-16.40,-71.54],"Ayacucho":["Ayacucho",-13.16,-74.22],"Cajamarca":["Cajamarca",-7.16,-78.51],"Callao":["Callao",-12.06,-77.15],"Cusco":["Cusco",-13.53,-71.97],"Huancavelica":["Huancavelica",-12.79,-74.97],"Huánuco":["Huánuco",-9.93,-76.24],"Ica":["Ica",-14.07,-75.73],"Junín":["Huancayo",-12.07,-75.21],"La Libertad":["Trujillo",-8.11,-79.03],"Lambayeque":["Chiclayo",-6.77,-79.84],"Lima":["Lima",-12.05,-77.04],"Loreto":["Iquitos",-3.75,-73.25],"Madre de Dios":["Puerto Maldonado",-12.59,-69.19],"Moquegua":["Moquegua",-17.19,-70.94],"Pasco":["Cerro de Pasco",-10.68,-76.26],"Piura":["Piura",-5.19,-80.63],"Puno":["Puno",-15.84,-70.02],"San Martín":["Moyobamba",-6.03,-76.97],"Tacna":["Tacna",-18.01,-70.25],"Tumbes":["Tumbes",-3.57,-80.45],"Ucayali":["Pucallpa",-8.38,-74.55]};
+/* Provincias de La Libertad: horas aprox. hasta Trujillo (ejemplo) */
+const PROV_LL={"Trujillo":0,"Ascope":1,"Virú":1,"Chepén":2.2,"Pacasmayo":1.8,"Otuzco":2,"Gran Chimú":2.5,"Julcán":3,"Santiago de Chuco":4,"Sánchez Carrión":4,"Bolívar":9,"Pataz":10};
+/* Desde Trujillo por carretera (ejemplo; en el sistema real: tabla trayecto) */
+const DESDE_TRU={"Lima":[560,9],"Callao":[570,9.2],"Lambayeque":[210,3.5],"Piura":[420,6.5],"Cajamarca":[300,6],"Áncash":[400,8],"Tumbes":[700,11],"Ica":[860,14],"Junín":[860,15],"Arequipa":[1570,26],"Cusco":[1650,30],"San Martín":[760,15],"Loreto":null};
+
+const CAT=[
+  ["med","Medicina Humana","sal",{"La Libertad":3,"Lima":12,"Lambayeque":3,"Piura":2,"Cajamarca":1,"Arequipa":3,"Cusco":2,"Áncash":1}],
+  ["enf","Enfermería","sal",{"La Libertad":4,"Lima":15,"Lambayeque":3,"Cajamarca":2,"Piura":2,"Áncash":2}],
+  ["nut","Nutrición","sal",{"La Libertad":2,"Lima":6,"Lambayeque":1}],
+  ["psi","Psicología","sal",{"La Libertad":4,"Lima":14,"Lambayeque":2,"Piura":2,"Arequipa":3}],
+  ["tme","Tecnología Médica","sal",{"La Libertad":2,"Lima":5}],
+  ["bio","Biología","nat",{"La Libertad":1,"Lima":4,"Arequipa":1,"Lambayeque":1}],
+  ["mic","Microbiología","nat",{"La Libertad":1,"Lima":2}],
+  ["sis","Ingeniería de Sistemas","ing",{"La Libertad":5,"Lima":18,"Lambayeque":4,"Piura":3,"Cajamarca":2,"Arequipa":5,"Cusco":3}],
+  ["ibm","Ingeniería Biomédica","ing",{"Lima":3,"La Libertad":1}],
+  ["civ","Ingeniería Civil","ing",{"La Libertad":5,"Lima":15,"Lambayeque":4,"Cajamarca":2,"Piura":3}],
+  ["tso","Trabajo Social","soc",{"La Libertad":1,"Lima":4}],
+  ["com","Ciencias de la Comunicación","soc",{"La Libertad":3,"Lima":12,"Lambayeque":2}],
+  ["epr","Educación Primaria","edu",{"La Libertad":3,"Lima":8,"Cajamarca":2}],
+  ["ese","Educación Secundaria","edu",{"La Libertad":3,"Lima":8}],
+  ["arq","Arquitectura","art",{"La Libertad":3,"Lima":10,"Lambayeque":2,"Arequipa":2}],
+  ["dis","Diseño Gráfico","art",{"Lima":6,"La Libertad":1}],
+  ["der","Derecho","der",{"La Libertad":5,"Lima":20,"Lambayeque":4,"Cajamarca":2,"Piura":3,"Arequipa":5}],
+  ["cpo","Ciencia Política","der",{"Lima":5}],
+  ["adm","Administración","neg",{"La Libertad":6,"Lima":22,"Lambayeque":5,"Piura":4}],
+  ["con","Contabilidad","neg",{"La Libertad":6,"Lima":20,"Lambayeque":5}]
+].map(([id,n,fam,of])=>({id,n,fam,of}));
+const car=id=>CAT.find(c=>c.id===id);
+
+const EJES={
+  estudios:{n:"Años de estudio",ops:{cortos:"Prefiero una carrera corta",largos_ok:"Si me gusta, no importa que sea larga",sin_preferencia:"Me da igual"},opuesto:{cortos:"largos_ok",largos_ok:"cortos"}},
+  lugar:{n:"Lugar",ops:{cerca_familia:"Quiero quedarme cerca de mi familia",dispuesto_mudarse:"Puedo mudarme si hace falta",sin_preferencia:"Me da igual"},opuesto:{cerca_familia:"dispuesto_mudarse",dispuesto_mudarse:"cerca_familia"}},
+  horario:{n:"Horario",ops:{predecible:"Quiero un horario predecible",variable_ok:"Acepto turnos o noches",sin_preferencia:"Me da igual"},opuesto:{predecible:"variable_ok",variable_ok:"predecible"}},
+  ingresos:{n:"Ingresos",ops:{estables:"Prefiero un sueldo estable",altos_con_riesgo:"Prefiero poder ganar más aunque sea incierto",sin_preferencia:"Me da igual"},opuesto:{estables:"altos_con_riesgo",altos_con_riesgo:"estables"}},
+  personas:{n:"Trato con personas",ops:{personas_ok:"Me gusta tratar con personas, aun en momentos difíciles",datos_cosas:"Prefiero trabajar con datos, cosas o ideas",sin_preferencia:"Me da igual"},opuesto:{personas_ok:"datos_cosas",datos_cosas:"personas_ok"}},
+  autonomia:{n:"Autonomía",ops:{instrucciones_claras:"Prefiero instrucciones claras",decidir_solo:"Prefiero decidir por mi cuenta",sin_preferencia:"Me da igual"},opuesto:{instrucciones_claras:"decidir_solo",decidir_solo:"instrucciones_claras"}}
+};
+const PRESIONES={familia:"Mi familia",puntaje:"El puntaje de admisión",dinero:"El dinero",amigos:"Mis amigos",nada:"Nada en especial"};
+const REAC={entusiasma:{t:"Me entusiasma",v:5,cl:"sube"},aceptaria:{t:"Lo aceptaría",v:0,cl:"cero"},desanimaria:{t:"Me desanimaría",v:-8,cl:"baja"}};
+const LUGAR={me_animo:{t:"Me animo",cl:"sube"},lo_pensaria:{t:"Lo pensaría",cl:"cero"},no_me_iria:{t:"No me iría",cl:"baja"}};
+
+/* Detalle por carrera (fase 2) */
+const DET={
+  med:{datos:[["Duración","7 años","Web de universidades"],["Después de egresar","SERUMS · 12 meses","MINSA"],["Ingreso de egresados","S/ 930 – 6100","Ponte en Carrera"]],
+    hace:"Diagnosticar y tratar enfermedades: consulta, emergencia, hospitalización.",cursos:"Anatomía, Fisiología, Farmacología, Medicina Interna, Cirugía, Pediatría; internado el último año.",
+    tarjetas:[{id:"med-d",tipo:"duro",titulo:"Un año lejos de casa",texto:"Al titularte haces el SERUMS: 12 meses de servicio, normalmente en una zona rural o alejada. Es obligatorio para trabajar en el sector público y para postular a una especialidad.",fuente:"MINSA",
+               porque:{desanimaria:[["No me iría lejos de mi familia un año","Te desanima tener que alejarte de tu familia un año"]],entusiasma:[["Me gustaría conocer otros lugares","Te atrae conocer otros lugares y ayudar donde más se necesita"]]}},
+              {id:"med-e",tipo:"engancha",titulo:"Resolver lo que nadie entiende",texto:"Gran parte del trabajo es investigar: juntar síntomas, pruebas e historia para llegar a un diagnóstico. Encaja con tu interés en investigar.",fuente:"Ficha del equipo Rumbo"}],
+    eje:{eje:"estudios",pregunta:"Medicina dura 7 años y luego viene el SERUMS de 12 meses. ¿Te parece mucho, o estaría bien si es lo que te gusta?",
+      resp:[["Es mucho, quisiera algo más corto","cortos","Te parece demasiado tiempo de estudio"],["Si me gusta, no me importa","largos_ok","Estudiar muchos años no te frena si la carrera te gusta"]]}},
+  der:{datos:[["Duración",null],["Después de egresar","Colegiatura para ejercer","Ficha del equipo Rumbo"],["Ingreso de egresados",null]],
+    hace:"Asesorar y defender a personas o empresas; redactar contratos y escritos; llevar casos ante juzgados o entidades.",cursos:"Derecho Civil, Penal, Constitucional, Laboral, Argumentación jurídica.",
+    tarjetas:[{id:"der-d",tipo:"duro",titulo:"Más papel que juicios",texto:"Buena parte del trabajo es leer expedientes y redactar escritos con plazos estrictos. Los juicios como los de las series son una parte pequeña.",fuente:"Ficha del equipo Rumbo",
+               porque:{desanimaria:[["Me aburriría leer tanto papel","Te aburriría pasar tanto tiempo leyendo y redactando"]],entusiasma:[["Me gusta leer y escribir","Disfrutas leer, analizar y escribir"]]}},
+              {id:"der-e",tipo:"engancha",titulo:"Defender a alguien",texto:"Cuando un caso sale bien, cambiaste la situación de una persona o de una familia.",fuente:"Ficha del equipo Rumbo"}],
+    eje:{eje:"personas",pregunta:"En Derecho pasas mucho tiempo con documentos, pero también con clientes que llegan preocupados. ¿Con qué te ves más?",
+      resp:[["Con las personas, aunque estén mal","personas_ok","Te ves tratando con personas, incluso en momentos difíciles"],["Con los documentos y el análisis","datos_cosas","Te ves más analizando documentos que atendiendo personas"]]}}
+};
+function detalle(id){
+  if(DET[id]) return DET[id];
+  const f=FAM[car(id).fam];
+  return {datos:[["Duración",null],["Después de egresar",null],["Ingreso de egresados",null]],hace:f.hace,cursos:f.cursos,tarjetas:[],
+    eje:{eje:"ingresos",pregunta:`Pensando en ${car(id).n}: ¿qué pesa más para ti, un sueldo estable o poder ganar más aunque sea incierto?`,
+      resp:[["Un sueldo estable","estables","Prefieres un sueldo estable"],["Poder ganar más","altos_con_riesgo","Prefieres poder ganar más aunque haya riesgo"]]}};
+}
+
+/* Respuestas simuladas (en el sistema real: Gemini) */
+const MOTIVOS={
+  der:[["Porque mi papá es abogado y siempre me dice que la estudie","Te la recomienda tu papá, que es abogado"],["Me gusta debatir y defender lo que pienso","Te gusta debatir y defender tus ideas"]],
+  med:[["Quiero ayudar a la gente cuando está enferma","Quieres ayudar a las personas cuando están enfermas"],["Porque dicen que se gana bien","Te atrae porque has oído que se gana bien"]]
+};
+const MOTIVO_GEN=[["Me llama la atención lo que hacen","Te llama la atención lo que se hace en esta carrera"],["No sé bien, la vi en una feria","La conociste en una feria y te dio curiosidad"]];
+const PRES_R={
+  familia:[["Mi papá quiere que siga su estudio de abogados","Tu papá espera que continúes su estudio de abogados"],["En mi casa dicen que solo algunas carreras valen la pena","En tu casa sienten que solo algunas carreras valen la pena"]],
+  puntaje:[["Tengo miedo de no ingresar a la nacional","Te preocupa no alcanzar el puntaje de la nacional"]],
+  dinero:[["No sé si mi familia podría pagar una privada","No sabes si tu familia podría pagar una universidad privada"]],
+  amigos:[["Mis amigos van a estudiar ingeniería","Tus amigos se van por ingeniería y eso te jala"]]
+};
+const PORQUE_R={
+  desanimaria:[["No me veo haciendo eso todos los días","No te ves haciendo eso todos los días"],["Siento que es demasiado","Lo sientes como demasiado esfuerzo"]],
+  aceptaria:[["No me encanta, pero lo haría","No te encanta, pero lo harías por la carrera"]],
+  entusiasma:[["Eso es justo lo que me gusta","Es justo el tipo de cosa que te gusta hacer"],["Me imagino haciéndolo","Te imaginas haciéndolo"]]
+};
+const PREGUNTAS={
+  "¿Para qué me preguntas esto?":"Para mostrarte carreras de los lugares donde de verdad estudiarías y calcular qué tan lejos quedaría cada uno de tu casa. Así ves también cada cuánto podrías visitar a tu familia.",
+  "¿Qué hace un nutricionista?":"Un nutricionista evalúa la alimentación de las personas y diseña planes para prevenir o tratar enfermedades. Trabaja en hospitales, clínicas, empresas o de forma independiente. Si te interesa, puedes añadirla desde la familia Salud.",
+  "¿Cuánto se gana en Medicina?":"Según Ponte en Carrera, los egresados jóvenes de Medicina tienen ingresos de S/ 930 a S/ 6100 al mes. Ojo: es un dato de egresados de hace unos años.",
+  "¿Cómo calculas el tiempo de viaje?":"Es un estimado por carretera entre la capital de tu provincia y la capital del departamento, sin contar paradas. El viaje real en bus puede tardar más."
+};
+
+/* =================== LUGARES Y TRAYECTOS =================== */
+function hav(a,b){const R=6371,r=x=>x*Math.PI/180;const dLa=r(b[0]-a[0]),dLo=r(b[1]-a[1]);
+  const h=Math.sin(dLa/2)**2+Math.cos(r(a[0]))*Math.cos(r(b[0]))*Math.sin(dLo/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
+function trayecto(dest){
+  const r=E.res;if(!r.dep||!r.prov)return null;
+  if(dest==="Loreto"||r.dep==="Loreto")return dest===r.dep?{km:0,h:0}:{sinRuta:true};
+  if(r.dep==="La Libertad"){
+    const off=PROV_LL[r.prov]||0;
+    if(dest==="La Libertad")return {km:Math.round(off*45),h:off};
+    const t=DESDE_TRU[dest];if(t===null)return {sinRuta:true};
+    if(t)return {km:t[0]+Math.round(off*45),h:+(t[1]+off).toFixed(1)};
+  }
+  if(dest===r.dep)return {km:0,h:0};
+  const a=DEPS[r.dep],b=DEPS[dest];const km=Math.round(hav([a[1],a[2]],[b[1],b[2]])*1.3);
+  return {km,h:+(km/55).toFixed(1)};
+}
+function frecuencia(t){
+  if(!t)return "";
+  if(t.sinRuta)return "No hay carretera directa: el viaje es en avión o por río. Lo realista sería verlos en vacaciones.";
+  if(t.h<=1.5)return "Podrías seguir viviendo en tu casa.";
+  if(t.h<=4)return "Podrías volver casi todos los fines de semana.";
+  if(t.h<=8)return "Podrías visitarlos cada dos o tres semanas.";
+  if(t.h<=14)return "Lo viable sería visitarlos más o menos una vez al mes.";
+  return "Lo realista sería verlos en feriados largos y al terminar cada ciclo.";
+}
+const horasTxt=t=>t.sinRuta?"Sin carretera directa":t.h===0?"En tu misma ciudad":`≈ ${String(t.h).replace(".",",")} h por carretera`;
+const lugaresBusqueda=()=>E.lugares.length?E.lugares:(E.res.dep?[E.res.dep]:[]);
+const ofertaEn=c=>lugaresBusqueda().filter(d=>c.of[d]).map(d=>[d,c.of[d]]);
+
+/* =================== ESTADO =================== */
+const E={fase:1,max:1,res:{dep:null,prov:null},lugares:[],lugaresNoSabe:false,famAbierta:null,enMente:[],noSabe:false,presiones:[],notas:[],foco:null,chat:{1:[],2:[]},editando:null,nuevaNota:null};
+let idN=1;
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function notasDe(tipo,f=()=>true){return E.notas.filter(n=>n.tipo===tipo&&n.activa&&f(n))}
+function agregarNota(n){E.notas.filter(x=>x.activa&&x.tipo===n.tipo&&x.obj===n.obj).forEach(x=>x.activa=false);n.id=idN++;n.activa=true;E.notas.push(n);E.nuevaNota=n.id;return n}
+function ranking(){
+  return Object.entries(FAM).map(([k,f])=>{
+    let a=0;
+    notasDe("reaccion").forEach(n=>{if(car(n.carrera).fam===k)a+=REAC[n.valor].v});
+    notasDe("eje").forEach(n=>{const p=f.perfil[n.obj];if(!p||p==="mixto"||n.valor==="sin_preferencia")return;if(p===n.valor)a+=2;else if(EJES[n.obj].opuesto[n.valor]===p)a-=2});
+    a=Math.max(-15,Math.min(10,a));return {k,n:f.n,base:f.base,aj:a,tot:f.base+a};
+  }).sort((x,y)=>y.tot-x.tot);
+}
+
+/* =================== AGENDA =================== */
+function pendientesF1(){
+  const p=[];
+  p.push({tipo:"residencia",t:"Dónde vives",ok:!!(E.res.dep&&E.res.prov)});
+  p.push({tipo:"lugares",t:"Dónde estudiarías",ok:E.lugares.length>0||E.lugaresNoSabe});
+  E.lugares.forEach(d=>{const t=trayecto(d);if(t&&(t.sinRuta||t.h>1.5))p.push({tipo:"lejania",d,t:`Lejanía: ${d}`,ok:notasDe("lugar",n=>n.obj===d).length>0})});
+  p.push({tipo:"elegir",t:"Tus carreras",ok:E.enMente.length>0||E.noSabe});
+  E.enMente.forEach(c=>p.push({tipo:"motivo",c,t:`Por qué ${car(c).n}`,ok:notasDe("motivo",n=>n.obj===c).length>0}));
+  E.presiones.filter(x=>x!=="nada").forEach(x=>p.push({tipo:"presion",p:x,t:`Te presiona: ${PRESIONES[x].toLowerCase()}`,ok:notasDe("presion",n=>n.obj===x).length>0}));
+  return p;
+}
+function focos(){
+  const f=[...E.enMente];const top=Object.entries(FAM).sort((a,b)=>b[1].base-a[1].base)[0][0];
+  if(!f.some(c=>car(c).fam===top)){const c=CAT.find(x=>x.fam===top&&ofertaEn(x).length);if(c)f.push(c.id)}
+  return f;
+}
+function pendientesFoco(c){
+  const d=detalle(c),p=[];
+  d.tarjetas.forEach(t=>{const r=notasDe("reaccion",n=>n.obj===t.id)[0];
+    p.push({tipo:"reaccion",c,t:t.titulo,tar:t,ok:!!r});p.push({tipo:"porque",c,t:`Por qué: ${t.titulo}`,tar:t,ok:!!(r&&r.resumen)})});
+  p.push({tipo:"eje",c,t:EJES[d.eje.eje].n,ok:notasDe("eje",n=>n.obj===d.eje.eje).length>0});
+  return p;
+}
+function siguiente(){
+  if(E.fase===1){return pendientesF1().find(x=>!x.ok)||{tipo:"listo1"}}
+  const fs=focos();if(!E.foco||!fs.includes(E.foco))E.foco=fs[0];
+  const p=pendientesFoco(E.foco).find(x=>!x.ok);if(p)return p;
+  const otro=fs.find(c=>pendientesFoco(c).some(x=>!x.ok));
+  return otro?{tipo:"otroFoco",c:otro}:{tipo:"listo2"};
+}
+const clave=s=>s.tipo+(s.c||s.d||s.p||(s.tar&&s.tar.id)||"");
+function preguntaDe(s){
+  switch(s.tipo){
+    case "residencia":return "Antes de ver carreras: ¿en qué departamento y provincia vive tu familia? Elígelo en «Dónde vives», en el centro.";
+    case "lugares":return "¿En qué departamentos te imaginas estudiando? Puedes elegir hasta 3, aunque no estés seguro. Las carreras que te muestre serán de esos lugares.";
+    case "lejania":{const t=trayecto(s.d);return t.sinRuta?`Desde ${E.res.prov} no hay carretera directa a ${DEPS[s.d][0]}: se llega en avión o por río. Lo realista sería ver a tu familia en vacaciones. ¿Cómo te sentirías con eso?`
+      :`Desde ${E.res.prov} hasta ${DEPS[s.d][0]} son ${horasTxt(t).replace("≈ ","unas ").replace(" por carretera","")} por carretera. Con esa distancia, ${frecuencia(t).charAt(0).toLowerCase()+frecuencia(t).slice(1)} ¿Cómo te sentirías con eso?`}
+    case "elegir":return "¿Qué carreras tienes en mente? Búscalas o añádelas desde las familias (hasta 4). Te muestro las que se ofrecen en tus lugares.";
+    case "motivo":return `¿Por qué ${car(s.c).n}? Cuéntame qué te atrae, aunque sea algo simple.`;
+    case "presion":return {familia:"Marcaste que tu familia te presiona. ¿Qué es lo que sientes que esperan de ti?",puntaje:"Marcaste el puntaje de admisión. ¿Qué es lo que te preocupa?",dinero:"Marcaste el dinero. ¿Qué es lo que te preocupa de eso?",amigos:"Marcaste a tus amigos. ¿Cómo influyen en lo que eliges?"}[s.p];
+    case "listo1":return "Ya tengo tu punto de partida. Puedes preguntarme lo que quieras o pasamos a conocer la realidad de cada carrera.";
+    case "reaccion":return `Mira la tarjeta «${s.tar.titulo}» de ${car(s.c).n}. ¿Qué te parece? Elige una reacción en la tarjeta.`;
+    case "porque":{const r=notasDe("reaccion",n=>n.obj===s.tar.id)[0];return {desanimaria:"¿Por qué te desanimaría?",aceptaria:"¿Por qué lo aceptarías, aunque no te encante?",entusiasma:"¿Qué es lo que te entusiasma?"}[r.valor]}
+    case "eje":return detalle(s.c).eje.pregunta;
+    case "otroFoco":return `Listo con esta. Sigamos con ${car(s.c).n}.`;
+    case "listo2":return "Ya viste la realidad de todas tus carreras. Aquí termina lo que está definido de la guía (las fases 3 a 5 están por definir).";
+  }
+  return "¿Qué más quieres saber?";
+}
+function sugerenciasDe(s){
+  switch(s.tipo){
+    case "residencia":return [["¿Para qué me preguntas esto?"]];
+    case "lugares":return [["Todavía no sé"],["¿Para qué me preguntas esto?"]];
+    case "lejania":return [["Me animo, quiero conocer otra ciudad","Te anima vivir en otra ciudad aunque veas menos a tu familia","me_animo"],["Lo pensaría, extrañaría a mi familia","Lo pensarías: extrañarías a tu familia","lo_pensaria"],["No me iría tan lejos","No te irías tan lejos de tu familia","no_me_iria"]];
+    case "elegir":return [["Todavía no sé"],["¿Qué hace un nutricionista?"]];
+    case "motivo":return [...(MOTIVOS[s.c]||MOTIVO_GEN),["Prefiero no decirlo","Prefirió no decirlo"]];
+    case "presion":return PRES_R[s.p];
+    case "listo1":return [["¿Cómo calculas el tiempo de viaje?"],["Pasemos a la realidad"]];
+    case "reaccion":return [["¿Cuánto se gana en Medicina?"]];
+    case "porque":{const r=notasDe("reaccion",n=>n.obj===s.tar.id)[0];const esp=(s.tar.porque&&s.tar.porque[r.valor])||[];return [...esp,...PORQUE_R[r.valor]].slice(0,2).concat([["Prefiero no decirlo","Prefirió no decirlo"]])}
+    case "eje":return detalle(s.c).eje.resp.map(([t,v,res])=>[t,res,v]);
+    case "otroFoco":return [["Vamos"]];
+  }
+  return [];
+}
+
+/* =================== CHAT =================== */
+function pushMsg(r,t){E.chat[E.fase].push({r,t})}
+const ia=t=>pushMsg("ia",t);
+const evento=(t,cl="info")=>pushMsg("ev",t+"|"+cl);
+function preguntarSiguiente(){const s=siguiente();ia(preguntaDe(s));if(s.tipo==="otroFoco")E.foco=s.c}
+function conAgenda(fn){const a=clave(siguiente());fn();if(clave(siguiente())!==a)preguntarSiguiente();render()}
+function responder(texto,resumen,valor){
+  pushMsg("tu",texto);
+  if(texto.trim().endsWith("?")){ia(PREGUNTAS[texto]||"(Aquí Gemini responde con datos verificados. Si no hay dato, lo dice.)");preguntarSiguiente();return render()}
+  const s=siguiente();
+  const res=resumen||`Dijiste: «${texto.length>90?texto.slice(0,90)+"…":texto}»`;
+  if(texto==="Todavía no sé"&&s.tipo==="lugares"){E.lugaresNoSabe=true;ia(`Está bien. Por ahora te muestro carreras de ${E.res.dep}. Puedes añadir lugares cuando quieras.`)}
+  else if(texto==="Todavía no sé"&&s.tipo==="elegir"){E.noSabe=true;ia("No pasa nada. Mira las familias más afines y añade una o dos que te den curiosidad; no es un compromiso.")}
+  else if(s.tipo==="lejania"){const v=valor||"lo_pensaria";agregarNota({tipo:"lugar",obj:s.d,valor:v,resumen:res,cita:texto,origen:"ia"});
+    ia(v==="no_me_iria"?`Entendido. Si quieres, quita ${s.d} de tus lugares; también puedes dejarlo para comparar.`:"Anotado en la tarjeta de ese lugar.")}
+  else if(s.tipo==="motivo"){agregarNota({tipo:"motivo",obj:s.c,resumen:res,cita:texto,origen:"ia"});ia("Gracias, lo anoté en su tarjeta. Si no es así, corrígelo.")}
+  else if(s.tipo==="presion"){agregarNota({tipo:"presion",obj:s.p,resumen:res,cita:texto,origen:"ia"});ia("Entiendo. Lo dejé en «Lo que te presiona». Es normal sentirlo; la idea es que decidas con toda la información.")}
+  else if(s.tipo==="porque"){const r=notasDe("reaccion",n=>n.obj===s.tar.id)[0];agregarNota({...r,resumen:res,cita:texto,origen:"ia"});ia("Anotado dentro de la tarjeta.")}
+  else if(s.tipo==="eje"){const d=detalle(s.c);const antes=ranking();agregarNota({tipo:"eje",obj:d.eje.eje,valor:valor||"sin_preferencia",resumen:res,cita:texto,origen:"ia"});eventosRanking(antes);ia("Lo guardé en «Lo que te importa». Cuenta para todas tus carreras.")}
+  else if(texto==="Pasemos a la realidad"){irFase(2);return}
+  else if(s.tipo==="otroFoco"){E.foco=s.c}
+  else ia("(Respuesta libre de Gemini.)");
+  preguntarSiguiente();render();
+}
+function eventosRanking(antes){ranking().forEach(d=>{const a=antes.find(x=>x.k===d.k);const dif=d.aj-a.aj;if(dif)evento(`${d.n} ${dif>0?"+":"−"}${Math.abs(dif)}`,dif>0?"sube":"baja")})}
+
+/* =================== RENDER =================== */
+function pillDe(n){
+  if(n.tipo==="reaccion")return `<span class="valor-pill ${REAC[n.valor].cl}">${REAC[n.valor].t}</span>`;
+  if(n.tipo==="lugar")return `<span class="valor-pill ${LUGAR[n.valor].cl}">${LUGAR[n.valor].t}</span>`;
+  if(n.tipo==="eje")return `<span class="valor-pill cero">${esc(EJES[n.obj].ops[n.valor])}</span>`;
+  return "";
+}
+function opcionesDe(n){
+  const o=n.tipo==="reaccion"?Object.entries(REAC).map(([k,v])=>[k,v.t]):n.tipo==="lugar"?Object.entries(LUGAR).map(([k,v])=>[k,v.t]):n.tipo==="eje"?Object.entries(EJES[n.obj].ops):null;
+  return o?`<label class="sr-only" for="ev${n.id}">Valor</label><select id="ev${n.id}">${o.map(([k,v])=>`<option value="${k}" ${k===n.valor?"selected":""}>${esc(v)}</option>`).join("")}</select>`:"";
+}
+function notaHTML(n,ctx,obj=""){
+  const ed=E.editando&&E.editando.id===n.id&&E.editando.ctx===ctx;
+  const vacio=n.tipo==="reaccion"&&!n.resumen;
+  return `<div class="nota ${E.nuevaNota===n.id?"nueva":""}">
+    <div class="cab"><span class="obj">${esc(obj)}</span><span class="origen ${n.origen==="tu"?"tu":""}">${n.origen==="tu"?"Lo corregiste":"Lo entendió Rumbo"}</span></div>
+    ${pillDe(n)}
+    ${ed?`<div class="editor">${opcionesDe(n)}<label class="sr-only" for="et${n.id}">Texto</label><textarea id="et${n.id}">${esc(n.resumen||"")}</textarea>
+      <div class="btns"><button class="btn mini" data-cancelar>Cancelar</button><button class="btn mini prim" data-guardar="${n.id}">Guardar</button></div></div>`
+    :`<div class="res">${vacio?'<span class="porque-vacio">Rumbo te preguntará por qué</span>':esc(n.resumen)}</div>
+      ${n.cita&&n.origen!=="tu"?`<div class="cita">«${esc(n.cita)}»</div>`:""}
+      <div><button class="lapiz" data-editar="${n.id}" data-ctx="${ctx}">Editar</button></div>`}
+  </div>`;
+}
+function renderRail(){
+  const r=ranking();const ejes=notasDe("eje"),pres=notasDe("presion"),mot=notasDe("motivo"),rea=notasDe("reaccion");
+  $("#rail").innerHTML=`
+  <section class="rail-bloque"><h3>Tu ranking</h3>
+    ${r.slice(0,4).map((f,i)=>`<div class="rank-fila ${i===0?"top":""}"><span class="rank-pos">${i+1}</span><span>${f.n}</span><span class="delta ${f.aj>0?"sube":f.aj<0?"baja":"cero"}">${f.aj>0?"+"+f.aj:f.aj<0?"−"+(-f.aj):"0"}</span></div>`).join("")}
+    <p class="nota-p">Cambio respecto a tu test por tus reacciones y lo que te importa.</p></section>
+  <section class="rail-bloque"><div class="rail-cab"><h3>Tu test</h3><div class="holland"><b style="background:#DCE8FB;color:#1F4F8F">I</b><b style="background:#ECE0F8;color:#5B3486">A</b><b style="background:#D9F1E4;color:#1D6B45">S</b></div></div>
+    <p class="nota-p">Te atrae investigar, crear y ayudar. Esto no cambia.</p></section>
+  <section class="rail-bloque"><h3>Dónde vives y estudiarías</h3>
+    ${E.res.prov?`<p style="font-size:14px">Vives en <b>${esc(E.res.prov)}</b>, ${esc(E.res.dep)}</p>`:'<div class="vacio">Aún no lo indicas.</div>'}
+    ${E.lugares.map(d=>{const t=trayecto(d);const n=notasDe("lugar",x=>x.obj===d)[0];const lab=`${d} · ${t?horasTxt(t):""}`;
+      return n?notaHTML(n,"rail",lab):`<div class="nota"><span class="obj">${esc(lab)}</span></div>`}).join("")}</section>
+  <section class="rail-bloque"><div class="rail-cab"><h3>Lo que te importa</h3><span class="cuenta">${ejes.length}/6</span></div>
+    ${ejes.length?ejes.map(n=>notaHTML(n,"rail",EJES[n.obj].n)).join(""):'<div class="vacio">Aparecerá mientras conversas sobre cada carrera.</div>'}</section>
+  <section class="rail-bloque"><h3>Lo que te presiona</h3>
+    ${pres.length?pres.map(n=>notaHTML(n,"rail",PRESIONES[n.obj])).join(""):'<div class="vacio">Nada anotado todavía.</div>'}</section>
+  <section class="rail-bloque"><h3>Por qué estas carreras</h3>
+    ${mot.length?mot.map(n=>notaHTML(n,"rail",car(n.obj).n)).join(""):'<div class="vacio">Nada anotado todavía.</div>'}</section>
+  <section class="rail-bloque"><div class="rail-cab"><h3>Tus reacciones</h3><span class="cuenta">${rea.length}</span></div>
+    ${rea.length?rea.map(n=>notaHTML(n,"rail",`${car(n.carrera).n} · ${n.titulo}`)).join(""):'<div class="vacio">Las verás en la fase 2.</div>'}</section>`;
+}
+function renderStepper(){
+  $("#stepper").innerHTML=FASES.map((t,i)=>{const n=i+1;const pd=n>FASES_LISTAS;const cl=n===E.fase?"actual":n<=E.max?"hecho":pd?"pordefinir":"";
+    return `<button class="paso ${cl}" ${n>E.max||pd?"disabled":""} data-ir="${n}" ${n===E.fase?'aria-current="step"':""}><span class="linea"></span><span class="et"><b>${n}</b><span>${t}</span></span></button>`}).join("");
+}
+const pendHTML=l=>{const sig=l.find(x=>!x.ok);return `<div class="pendientes" aria-label="Pendientes de esta fase">${l.map(x=>`<span class="pend ${x.ok?"ok":x===sig?"ahora":""}">${esc(x.t)}</span>`).join("")}</div>`};
+function renderF1(){
+  const pend=pendientesF1(),listo=pend.every(x=>x.ok),sig=siguiente();
+  const fams=Object.entries(FAM).sort((a,b)=>b[1].base-a[1].base);
+  const provs=E.res.dep==="La Libertad"?Object.keys(PROV_LL):E.res.dep?[DEPS[E.res.dep][0]]:[];
+  const lb=lugaresBusqueda();
+  $("#f1").innerHTML=`
+  <div class="fase-cab"><h2>1 · Punto de partida</h2><p>Dónde vives, dónde estudiarías, lo que dice tu test, lo que tenías en mente y lo que te presiona.</p></div>
+  ${pendHTML(pend)}
+  <div class="card"><h3>Dónde vives y dónde estudiarías</h3>
+    <div class="fila-lugar">
+      <div class="campo ${sig.tipo==="residencia"?"ahora":""}"><label for="selDep">Vives en (departamento)</label><select id="selDep"><option value="">Elige…</option>${Object.keys(DEPS).map(d=>`<option ${d===E.res.dep?"selected":""}>${d}</option>`).join("")}</select></div>
+      <div class="campo ${sig.tipo==="residencia"?"ahora":""}"><label for="selProv">Provincia</label><select id="selProv" ${E.res.dep?"":"disabled"}><option value="">Elige…</option>${provs.map(p=>`<option ${p===E.res.prov?"selected":""}>${p}</option>`).join("")}</select></div>
+      <div class="campo ${sig.tipo==="lugares"?"ahora":""}"><label for="selLugar">Te imaginas estudiando en (hasta 3)</label><select id="selLugar" ${E.lugares.length>=3||!E.res.prov?"disabled":""}><option value="">Añadir departamento…</option>${Object.keys(DEPS).filter(d=>!E.lugares.includes(d)).map(d=>`<option>${d}</option>`).join("")}</select></div>
+    </div>
+    ${E.lugares.length?`<div class="lugares">${E.lugares.map(d=>{const t=trayecto(d);const n=notasDe("lugar",x=>x.obj===d)[0];const ahora=sig.tipo==="lejania"&&sig.d===d;
+      return `<div class="lugar-card ${ahora?"ahora":""}"><div class="cab"><div><h3>${d}</h3><span class="oferta-lugar">${DEPS[d][0]}</span></div><button class="quitar" data-quitar-lugar="${d}" aria-label="Quitar ${d}">×</button></div>
+        ${t?`<span class="viaje">${horasTxt(t)}</span>${t.h!==0||t.sinRuta?`<span class="estimado">desde ${esc(E.res.prov)} · estimado${t.km?` · ${t.km} km`:""}</span>`:""}<span class="frecuencia">${frecuencia(t)}</span>`:""}
+        ${n?notaHTML(n,"lienzo","Cómo te sientes"):(t&&(t.sinRuta||t.h>1.5)?`<span class="porque-vacio">${ahora?"Rumbo te lo está preguntando en el chat":"Rumbo te preguntará cómo te sentirías"}</span>`:"")}</div>`}).join("")}</div>`
+      :E.lugaresNoSabe?`<div class="vacio">Todavía no sabes. Te muestro carreras de ${esc(E.res.dep)}.</div>`:""}
+  </div>
+  <div class="card"><div class="card-cab"><h3>Las 8 familias según tu test</h3><span class="nota-p">${lb.length?"Carreras ofertadas en: "+lb.join(", "):"Indica dónde estudiarías para ver carreras"}</span></div>
+    <div class="fam-lista">${fams.map(([k,f],i)=>{const cs=CAT.filter(c=>c.fam===k);const en=cs.filter(c=>ofertaEn(c).length);
+      return `<button class="fam-fila ${i<3?"top":""}" data-fam="${k}" aria-expanded="${E.famAbierta===k}"><span>${f.n}${i<3?'<span class="badge-top">TOP '+(i+1)+'</span>':""}</span><span class="barra"><i style="width:${f.base}%"></i></span><b>${f.base}</b><span class="chev" aria-hidden="true">${E.famAbierta===k?"▾":"▸"}</span></button>
+      ${E.famAbierta===k?`<div class="fam-detalle"><dl><dt>Qué se hace</dt><dd>${f.hace}</dd><dt>Cursos típicos</dt><dd>${f.cursos}</dd><dt>Dónde se trabaja</dt><dd>${f.trabajo}</dd></dl>
+        <div><h4 style="margin-bottom:6px">Carreras en tus lugares</h4>${en.length?`<div class="car-oferta">${en.map(c=>{const m=E.enMente.includes(c.id);return `<button class="car-add" data-toggle-car="${c.id}" aria-pressed="${m}">${m?"✓ ":"+ "}${c.n} <span class="oferta-lugar">· ${ofertaEn(c).map(([d,n])=>`${d} ${n}`).join(", ")}</span></button>`}).join("")}</div>`:'<span class="porque-vacio">Ninguna se ofrece en tus lugares.</span>'}
+        ${cs.length>en.length?`<p class="nota-p" style="margin-top:6px">${cs.length-en.length} carrera(s) más de esta familia en otros departamentos.</p>`:""}</div></div>`:""}`}).join("")}</div></div>
+  <div class="card"><div class="card-cab"><h3>Tus carreras en mente</h3><span class="nota-p">${E.enMente.length}/4</span></div>
+    <div class="buscador"><label class="sr-only" for="buscar">Buscar carrera</label><input id="buscar" placeholder="Busca una carrera" autocomplete="off" ${E.enMente.length>=4?"disabled":""}><div class="resultados" id="resultados" hidden></div></div>
+    ${E.enMente.length?`<div class="mente">${E.enMente.map(c=>{const n=notasDe("motivo",x=>x.obj===c)[0];const ahora=sig.tipo==="motivo"&&sig.c===c;
+      return `<div class="mente-card ${ahora?"ahora":""}"><div class="cab"><div><h3>${car(c).n}</h3><span class="fam">${FAM[car(c).fam].n} · ${ofertaEn(car(c)).map(([d,n])=>`${d} ${n}`).join(", ")||"no se ofrece en tus lugares"}</span></div><button class="quitar" data-toggle-car="${c}" aria-label="Quitar ${car(c).n}">×</button></div>
+        <h4>Por qué</h4>${n?notaHTML(n,"lienzo"):`<span class="porque-vacio">${ahora?"Rumbo te lo está preguntando en el chat":"Rumbo te lo preguntará"}</span>`}</div>`}).join("")}</div>`
+      :`<div class="vacio">${E.noSabe?"Dijiste que todavía no sabes; añade alguna que te dé curiosidad.":"Aún no elegiste ninguna."}</div>`}
+  </div>
+  <div class="card"><div class="card-cab"><h3>¿Algo te presiona al elegir?</h3><span class="nota-p">Opcional · puedes marcar varias</span></div>
+    <div class="chips-op">${Object.entries(PRESIONES).map(([k,t])=>`<button class="chip-op" data-pres="${k}" aria-pressed="${E.presiones.includes(k)}">${t}</button>`).join("")}</div>
+    ${E.presiones.filter(x=>x!=="nada").length?`<h4>Lo que te presiona</h4>${E.presiones.filter(x=>x!=="nada").map(p=>{const n=notasDe("presion",x=>x.obj===p)[0];
+      return n?notaHTML(n,"lienzo",PRESIONES[p]):`<div class="nota"><span class="obj">${PRESIONES[p]}</span><span class="porque-vacio">Rumbo te preguntará por qué</span></div>`}).join("")}`:""}
+  </div>
+  <div class="acciones-fase"><span class="nota-p">${listo?"Todo listo para avanzar.":"Completa los pendientes para avanzar."}</span><button class="btn prim" data-ir="2" aria-disabled="${!listo}">Conocer la realidad</button></div>`;
+}
+function renderF2(){
+  const fs=focos();if(!E.foco||!fs.includes(E.foco))E.foco=fs[0];
+  if(!E.foco){$("#f2").innerHTML='<div class="vacio">Añade al menos una carrera en la fase 1.</div>';return}
+  const c=E.foco,d=detalle(c),pend=pendientesFoco(c),sig=siguiente();
+  const todo=fs.every(x=>pendientesFoco(x).every(p=>p.ok));
+  const donde=ofertaEn(car(c));
+  $("#f2").innerHTML=`
+  <div class="fase-cab"><h2>2 · Conoce la realidad</h2><p>Cómo es estudiar y trabajar en cada una de tus carreras, con datos verificados.</p></div>
+  <div class="focos" role="tablist" aria-label="Carrera en foco">${fs.map(x=>{const p=pendientesFoco(x),ok=p.filter(y=>y.ok).length;
+    return `<button class="foco" role="tab" data-foco="${x}" aria-selected="${x===c}">${car(x).n}${E.enMente.includes(x)?"":" (de tu test)"}<span class="prog ${ok===p.length?"ok":""}">${ok}/${p.length}</span></button>`}).join("")}</div>
+  ${pendHTML(pend)}
+  <div class="datos">${d.datos.map(([k,v,f])=>`<div class="dato"><span class="k">${k}</span>${v?`<span class="v">${v}</span><span class="fuente">${f}</span>`:'<span class="v sin">Sin dato verificado</span>'}</div>`).join("")}</div>
+  <div class="card"><h3>Dónde estudiarla</h3><div class="donde">${donde.length?donde.map(([dep,n])=>{const t=trayecto(dep);
+    return `<div class="donde-fila"><b>${dep}</b><span>${n} universidad${n>1?"es":""}</span><span class="frecuencia">${t?horasTxt(t)+" · "+frecuencia(t):""}</span></div>`}).join(""):'<span class="porque-vacio">No se ofrece en tus lugares. Puedes añadir otro departamento en la fase 1.</span>'}</div>
+    <span class="fuente">SUNEDU · catálogo de universidades licenciadas</span></div>
+  <div class="card"><div class="info-2"><div><h4>Qué se hace</h4><p>${d.hace}</p></div><div><h4>Cursos típicos</h4><p>${d.cursos}</p></div></div></div>
+  ${d.tarjetas.length?`<div class="info-2">${d.tarjetas.map(t=>{const r=notasDe("reaccion",n=>n.obj===t.id)[0];const ahora=(sig.tipo==="reaccion"||sig.tipo==="porque")&&sig.tar&&sig.tar.id===t.id;
+    return `<article class="realidad ${t.tipo==="duro"?"duro":"engancha"} ${ahora?"ahora":""}"><span class="tipo">${t.tipo==="duro"?"LO DURO":"LO QUE ENGANCHA"}</span><h3>${t.titulo}</h3><p>${t.texto}</p><span class="fuente">${t.fuente}</span>
+      <div class="reacciones">${Object.entries(REAC).map(([k,v])=>`<button class="btn mini ${r&&r.valor===k?"sel":""}" data-reac="${k}" data-tar="${t.id}" data-car="${c}" aria-pressed="${!!(r&&r.valor===k)}">${v.t}</button>`).join("")}</div>
+      ${r?`<div class="porque-box"><h4>Tu porqué</h4>${notaHTML(r,"lienzo")}</div>`:""}</article>`}).join("")}</div>`
+    :'<div class="vacio">El equipo todavía no redactó tarjetas verificadas para esta carrera. Igual puedes preguntarle a Rumbo.</div>'}
+  ${(()=>{const n=notasDe("eje",x=>x.obj===d.eje.eje)[0];return `<div class="card"><h3>Lo que dijiste al ver esta carrera</h3>${n?notaHTML(n,"lienzo",EJES[n.obj].n):'<span class="porque-vacio">Rumbo te hará una pregunta sobre cómo quieres vivir.</span>'}</div>`})()}
+  <div class="acciones-fase"><button class="btn" data-ir="1">Atrás</button><button class="btn prim" data-fin aria-disabled="${!todo}">Seguir (fases 3 a 5 por definir)</button></div>`;
+}
+function renderChat(){
+  $("#mensajes").innerHTML=E.chat[E.fase].map(m=>{if(m.r==="ev"){const [t,cl]=m.t.split("|");return `<div class="evento ${cl}">${esc(t)}</div>`}return `<div class="msg ${m.r}">${esc(m.t)}</div>`}).join("");
+  $("#mensajes").scrollTop=1e6;
+  const s=siguiente();
+  $("#sugerencias").innerHTML=sugerenciasDe(s).map(([t],i)=>`<button class="sug" data-sug="${i}">${esc(t)}</button>`).join("");
+  $("#chatFase").textContent=`Fase ${E.fase} · ${FASES[E.fase-1]}`;
+  const st={residencia:"Dónde vives",lugares:"Dónde estudiarías",lejania:"Lejanía: "+(s.d||""),elegir:"Tus carreras",motivo:"Por qué "+(s.c?car(s.c).n:""),presion:"Lo que te presiona",reaccion:"Tu reacción",porque:"Tu porqué",eje:"Cómo quieres vivir"}[s.tipo];
+  $("#siguiente").textContent=st?"Ahora: "+st:"";$("#siguiente").hidden=!st;$("#mtabFase").textContent=`${E.fase}/5`;
+}
+function render(){renderRail();renderStepper();(E.fase===1?renderF1:renderF2)();document.querySelectorAll(".fase").forEach(s=>s.classList.toggle("activa",+s.dataset.fase===E.fase));renderChat();E.nuevaNota=null}
+function irFase(n){
+  if(n>FASES_LISTAS||n>E.max+1)return;E.fase=n;E.max=Math.max(E.max,n);E.editando=null;
+  if(!E.chat[n].length){if(n===2){const f=focos()[0];E.foco=f;ia(`Vamos a ver cómo es en la práctica cada carrera de tu lista. Empecemos por ${car(f).n}.`)}preguntarSiguiente()}
+  render();$("#stage").scrollTop=0;
+}
+
+/* =================== EVENTOS =================== */
+document.addEventListener("click",e=>{
+  const b=e.target.closest("button");if(!b)return;
+  if(b.dataset.ir){if(b.getAttribute("aria-disabled")==="true"){ia("Antes de avanzar, completemos lo pendiente de esta fase.");preguntarSiguiente();render();return}irFase(+b.dataset.ir);return}
+  if(b.hasAttribute("data-fin")){if(b.getAttribute("aria-disabled")==="true"){ia("Antes de seguir, completemos lo pendiente de tus carreras.");preguntarSiguiente()}else ia("Aquí termina el prototipo: las fases 3 a 5 están por definir. En el piloto, este botón cerraría la guía y te llevaría a la encuesta.");render();return}
+  if(b.dataset.fam){E.famAbierta=E.famAbierta===b.dataset.fam?null:b.dataset.fam;render();return}
+  if(b.dataset.toggleCar){const c=b.dataset.toggleCar;conAgenda(()=>{const i=E.enMente.indexOf(c);
+    if(i>=0){E.enMente.splice(i,1);E.notas.filter(n=>n.tipo==="motivo"&&n.obj===c).forEach(n=>n.activa=false);evento(`Quitaste ${car(c).n}`)}
+    else if(E.enMente.length<4){E.enMente.push(c);E.noSabe=false;evento(`Añadiste ${car(c).n}`)}else evento("Máximo 4 carreras")});return}
+  if(b.dataset.res){const c=b.dataset.res;conAgenda(()=>{if(!E.enMente.includes(c)&&E.enMente.length<4){E.enMente.push(c);E.noSabe=false;evento(`Añadiste ${car(c).n}`)}});return}
+  if(b.dataset.quitarLugar){const d=b.dataset.quitarLugar;conAgenda(()=>{E.lugares=E.lugares.filter(x=>x!==d);E.notas.filter(n=>n.tipo==="lugar"&&n.obj===d).forEach(n=>n.activa=false);evento(`Quitaste ${d}`)});return}
+  if(b.dataset.pres){const p=b.dataset.pres;conAgenda(()=>{const i=E.presiones.indexOf(p);
+    if(p==="nada"){E.presiones=i>=0?[]:["nada"];E.notas.filter(n=>n.tipo==="presion").forEach(n=>n.activa=false)}
+    else{E.presiones=E.presiones.filter(x=>x!=="nada");if(i>=0){E.presiones=E.presiones.filter(x=>x!==p);E.notas.filter(n=>n.tipo==="presion"&&n.obj===p).forEach(n=>n.activa=false)}else E.presiones.push(p)}});return}
+  if(b.dataset.foco){E.foco=b.dataset.foco;const s=siguiente();if(s.c===E.foco&&s.tipo!=="otroFoco")ia(`Vamos con ${car(E.foco).n}. `+preguntaDe(s));render();return}
+  if(b.dataset.reac){const t=detalle(b.dataset.car).tarjetas.find(x=>x.id===b.dataset.tar);
+    conAgenda(()=>{const antes=ranking();const prev=notasDe("reaccion",n=>n.obj===t.id)[0];const igual=prev&&prev.valor===b.dataset.reac;
+      agregarNota({tipo:"reaccion",obj:t.id,valor:b.dataset.reac,carrera:b.dataset.car,titulo:t.titulo,resumen:igual?prev.resumen:"",cita:igual?prev.cita:"",origen:"ia"});
+      pushMsg("tu",REAC[b.dataset.reac].t);eventosRanking(antes);E.foco=b.dataset.car});return}
+  if(b.dataset.sug!==undefined){const [t,res,v]=sugerenciasDe(siguiente())[+b.dataset.sug];responder(t,res,v);return}
+  if(b.dataset.editar){E.editando={id:+b.dataset.editar,ctx:b.dataset.ctx};render();const ta=document.getElementById("et"+b.dataset.editar);if(ta)ta.focus();return}
+  if(b.hasAttribute("data-cancelar")){E.editando=null;render();return}
+  if(b.dataset.guardar){const n=E.notas.find(x=>x.id===+b.dataset.guardar);const antes=ranking();
+    const txt=document.getElementById("et"+n.id).value.trim();const sel=document.getElementById("ev"+n.id);
+    agregarNota({...n,resumen:txt||n.resumen,valor:sel?sel.value:n.valor,origen:"tu"});E.editando=null;evento("Corregiste lo que entendió Rumbo");eventosRanking(antes);render();return}
+  if(b.dataset.tab){$("#app").dataset.tab=b.dataset.tab;document.querySelectorAll(".mtabs button").forEach(x=>x.setAttribute("aria-selected",x===b));return}
+});
+document.addEventListener("change",e=>{
+  if(e.target.id==="selDep"){const d=e.target.value;conAgenda(()=>{E.res.dep=d||null;E.res.prov=d&&d!=="La Libertad"?DEPS[d][0]:null;if(E.res.prov)evento(`Vives en ${E.res.prov}, ${d}`)})}
+  if(e.target.id==="selProv"){const p=e.target.value;conAgenda(()=>{E.res.prov=p||null;if(p)evento(`Vives en ${p}, ${E.res.dep}`)})}
+  if(e.target.id==="selLugar"&&e.target.value){const d=e.target.value;conAgenda(()=>{if(E.lugares.length<3&&!E.lugares.includes(d)){E.lugares.push(d);E.lugaresNoSabe=false;evento(`Añadiste ${d} a tus lugares`)}})}
+});
+document.addEventListener("input",e=>{
+  if(e.target.id!=="buscar")return;
+  const norm=s=>s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"");const q=norm(e.target.value.trim());const box=$("#resultados");
+  if(!q){box.hidden=true;return}
+  const r=CAT.filter(c=>norm(c.n).includes(q)&&!E.enMente.includes(c.id)).slice(0,6);
+  box.innerHTML=r.length?r.map(c=>{const o=ofertaEn(c);return `<button data-res="${c.id}">${c.n}<small>${o.length?o.map(([d,n])=>`${d} ${n}`).join(", "):"no se ofrece en tus lugares"}</small></button>`}).join(""):'<div class="vacio" style="margin:6px">No está en el catálogo. Pregúntale a Rumbo por una parecida.</div>';
+  box.hidden=false;
+});
+$("#form").addEventListener("submit",e=>{e.preventDefault();const v=$("#txt").value.trim();if(!v)return;$("#txt").value="";responder(v)});
+$("#btnRail").addEventListener("click",()=>{const r=$("#rail");const ab=r.classList.toggle("abierto");$("#btnRail").setAttribute("aria-expanded",ab)});
+
+/* Inicio */
+ia("Hola. Tu test muestra que te atrae investigar, crear y ayudar a otros. Por eso tus familias más afines son Salud, Ciencias Naturales e Ingeniería.");
+ia("Un test mide lo que te gusta hacer, no cómo quieres vivir. Eso lo vamos a ir viendo juntos.");
+preguntarSiguiente();
+render();
+</script>
+</body>
+</html>
