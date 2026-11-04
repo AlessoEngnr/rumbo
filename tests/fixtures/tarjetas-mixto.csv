@@ -1,0 +1,12 @@
+ref_externa,familia,carrera,tipo,titulo,texto,eje,hechos_refs,orden
+PRUEBA-CSV-T01,sal,Enfermería,duro,Un año fuera,"Al titularte haces el SERUMS: 12 meses de servicio,
+muchas veces lejos de casa.",lugar,PRUEBA-CSV-H05,1
+PRUEBA-CSV-T02,Ciencias de la salud,,engancha,Ver mejorar a alguien,Ves de cerca cómo una persona se recupera gracias a lo que hiciste.,personas,,2
+PRUEBA-CSV-T03,der,Derecho,duro,Plazos,Los plazos son estrictos.,horario,PRUEBA-CSV-H99,1
+PRUEBA-CSV-T04,sal,Enfermería,engancha,Cinco años,Son 5 años de estudio.,estudios,PRUEBA-CSV-H08,2
+PRUEBA-CSV-T05,sal,Derecho,duro,Más papel que juicios,Lees muchos expedientes.,personas,,1
+PRUEBA-CSV-T06,der,,dificil,Algo,Un texto.,dinero,,1
+PRUEBA-CSV-T07,edu,,duro,Demasiado largo,Uno. Dos. Tres. Cuatro.,,,x
+PRUEBA-CSV-T08,neg,,duro,Metas,Te piden 20 ventas al mes.,ingresos,,1
+PRUEBA-CSV-T09,xyz,,engancha,Algo,Un texto.,,,1
+PRUEBA-CSV-T10,der,Derecho,engancha,Defender a alguien,"Cuando un caso sale bien, cambiaste la situación de una persona o de una familia.",personas,,2

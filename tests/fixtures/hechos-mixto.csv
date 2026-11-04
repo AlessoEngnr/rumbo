@@ -1,0 +1,21 @@
+ref_externa,atributo_clave,entidad_tipo,entidad_ref,valor,texto_corto,cita,fuente_clave,url,fecha_fuente,vence_el,verificado_por
+PRUEBA-CSV-H01,ingreso_egresados,carrera,derecho,"{""min"":1100,""max"":5200}",S/ 1 100 – 5 200 al mes,"De S/1 100 a S/5 200",ponte_en_carrera,https://ponteencarrera.minedu.gob.pe,2020-12-31,,Prueba
+PRUEBA-CSV-H02,duracion_anios,oferta,Medicina Humana | UPAO | La Libertad,7,7 años,,web_universidad,https://www.upao.edu.pe,2025-03-01,2027-12-31,Prueba
+PRUEBA-CSV-H03,perfil_estudios,familia,Ciencias de la salud,"""largos_ok""",Duración de los estudios: carreras largas,,equipo_rumbo,,,,Prueba
+PRUEBA-CSV-H04,sueldo_promedio,carrera,Derecho,1500,S/ 1 500,,ponte_en_carrera,,,,Prueba
+PRUEBA-CSV-H05,servicio_post_egreso,carrera,Enfermería,"""SERUMS · 12 meses""",SERUMS: 12 meses al titularte,,minsa,https://www.gob.pe/minsa,2024-01-01,,Prueba
+PRUEBA-CSV-H06,ingreso_egresados,oferta,Derecho | UNT,"{""min"":1,""max"":2}",S/ 1 – 2,,ponte_en_carrera,,,,Prueba
+PRUEBA-CSV-H07,ingreso_egresados,carrera,Medicina Humanaa,"{""min"":930,""max"":6100}",S/ 930 – 6 100,,ponte_en_carrera,,,,Prueba
+PRUEBA-CSV-H08,duracion_anios,oferta,Enfermería | UNT | La Libertad,5,5 años,,web_universidad,,,,Prueba
+PRUEBA-CSV-H09,ingreso_egresados,carrera,Enfermería,{min:900},S/ 900,,ponte_en_carrera,,,,Prueba
+PRUEBA-CSV-H10,ingreso_egresados,carrera,Nutrición,"{""min"":3000,""max"":950}",S/ 950 – 3 000,,ponte_en_carrera,,,,Prueba
+PRUEBA-CSV-H11,perfil_horario,familia,sal,"""largo""",Horario: largo,,equipo_rumbo,,,,Prueba
+PRUEBA-CSV-H12,ingreso_egresados,carrera,Medicina Humana,"{""min"":930,""max"":6100}",S/ 930 – 6 100,,wikipedia,,,,Prueba
+PRUEBA-CSV-H13,servicio_post_egreso,carrera,Medicina Humana,"""SERUMS""",SERUMS,,ponte_en_carrera,,,,Prueba
+PRUEBA-CSV-H14,duracion_anios,oferta,Derecho | UPAO,6,6 años,,web_universidad,www.upao.edu.pe,2024-02-30,2020-01-01,Prueba
+PRUEBA-CSV-H01,perfil_lugar,familia,der,"""mixto""",Lugar: depende,,equipo_rumbo,,,,Prueba
+PRUEBA-CSV-H15,servicio_post_egreso,carrera,Nutrición,SERUMS · 12 meses,SERUMS: 12 meses,,minsa,,,,Prueba
+PRUEBA-CSV-H16,perfil_estudios,familia,sal,"""cortos""",Duración: cortas,,equipo_rumbo,,,,Prueba
+,perfil_ingresos,familia,zzz,,,,,,,,Prueba
+PRUEBA CSV H17,ingreso_egresados,institucion,UNT,"{""min"":1,""max"":2}",,,ponte_en_carrera,,2099-01-01,,Prueba
+PRUEBA-CSV-H18,duracion_anios,oferta,enfermeria | unt | la libertad | SL01,5,5 años,,web_universidad,,,,Prueba
