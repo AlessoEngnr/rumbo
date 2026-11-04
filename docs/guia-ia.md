@@ -48,7 +48,7 @@ El servidor calcula el **siguiente pendiente** y lo pasa a Gemini como `objetivo
 ### 2.3 Lugares y lejanía
 - **Residencia:** departamento y provincia donde vive su familia.
 - **Lugares de estudio:** hasta 3 departamentos, o «Todavía no sé» (entonces se usa el departamento de residencia para filtrar).
-- **Trayecto estimado:** de la capital de la provincia de residencia a la capital de cada departamento de estudio, por carretera. Sale de la tabla `trayecto`, precalculada con un script (sección 13).
+- **Trayecto estimado:** de la capital de la provincia de residencia a la capital de cada departamento de estudio, por carretera. Sale de la tabla `trayecto`, precalculada con un script (sección 13). Las horas guardadas ya vienen **ajustadas** con la regla de altitud (sección 13): son las que usan la frecuencia y el texto.
 - **Frecuencia de visitas:** la calcula el servidor con esta regla y se muestra junto al trayecto:
 
 | Horas por carretera (estimado) | Frase |
@@ -58,7 +58,13 @@ El servidor calcula el **siguiente pendiente** y lo pasa a Gemini como `objetivo
 | ≤ 8 | «Podrías visitarlos cada dos o tres semanas.» |
 | ≤ 14 | «Lo viable sería visitarlos más o menos una vez al mes.» |
 | > 14 | «Lo realista sería verlos en feriados largos y al terminar cada ciclo.» |
-| Sin carretera (por ejemplo, Iquitos) | «No hay carretera directa: el viaje es en avión o por río. Lo realista sería verlos en vacaciones.» |
+| Sin carretera (`sin_ruta`: por ejemplo, Iquitos, o una capital a más de 10 km de cualquier carretera) | «No hay carretera directa: el viaje es en avión o por río. Lo realista sería verlos en vacaciones.» |
+
+- **Texto de las horas** (`horasTexto` en `src/lib/guia-lugares.ts`; lo usan la interfaz y el `texto_corto` de los hechos `tray:`):
+  - Con ruta: «≈ 11 h por carretera». Se redondea siempre hacia arriba: menos de 1 h en múltiplos de 5 min, menos de 10 h en medias horas y de 10 a 14 h en horas enteras.
+  - Más de 14 h: «más de 14 h por carretera», sin la cifra.
+  - Sin ruta: «Sin carretera directa».
+  - Misma ciudad (la provincia 01 hacia su propio departamento): «En tu misma ciudad».
 
 La interfaz muestra siempre «estimado» junto a las horas. No se dan precios de pasajes (no hay fuente).
 
@@ -161,7 +167,7 @@ ubigeo_provincia
 trayecto                                     -- precalculado por script (sección 13)
   origen_provincia → ubigeo_provincia, destino_departamento → ubigeo_departamento,
   km numeric null, horas numeric null, sin_ruta bool default false,
-  metodo text,                               -- 'osrm_local'
+  metodo text,                               -- 'osrm_local_ajustado' (lo envía el script; el default de 0003 es 'osrm_local')
   fuente_id → fuente, calculado_el timestamptz,
   primary key (origen_provincia, destino_departamento)
 ```
@@ -265,7 +271,7 @@ En `src/lib/guia-agenda.ts` y `src/lib/guia-lugares.ts`, con pruebas:
 - Lugares de búsqueda: los lugares de estudio o, si no hay, el departamento de residencia.
 - Carreras por familia ofertadas en los lugares (desde `v_oferta_por_departamento`) y el conteo de las que no se ofrecen.
 - Focos, tarjetas del foco y eje del foco.
-- **Hechos permitidos por turno** (máx. 30): los del foco o de las carreras en mente, sus familias (fichas y `perfil_*`), los trayectos de sus lugares como hechos con id `tray:{provincia}-{departamento}` y `texto_corto` «≈ 11 h por carretera (estimado)», y la oferta por departamento. En la fase 1, además, las fichas resumidas de las 8 familias.
+- **Hechos permitidos por turno** (máx. 30): los del foco o de las carreras en mente, sus familias (fichas y `perfil_*`), los trayectos de sus lugares como hechos con id `tray:{provincia}-{departamento}` y `texto_corto` = `horasTexto` + « (estimado)» («≈ 11 h por carretera (estimado)», «más de 14 h por carretera (estimado)»), y la oferta por departamento. En la fase 1, además, las fichas resumidas de las 8 familias.
 
 ---
 
@@ -399,10 +405,13 @@ Al completar la fase 2, el botón **«Terminar la guía»** muestra un resumen y
 ## 13. Carga de datos
 
 ### Geografía y trayectos (`scripts/cargar-geo.mjs` y `scripts/calcular-trayectos.mjs`)
-- `cargar-geo.mjs`: carga los 25 departamentos y 196 provincias con su capital y coordenadas desde un archivo `data/geo/ubigeo.csv` (códigos de ubigeo del INEI). Las coordenadas salen de una fuente pública que se deja anotada en el README; antes de usarla, Alesso la revisa.
-- `calcular-trayectos.mjs`: calcula el tiempo y la distancia por carretera de cada capital de provincia a cada capital de departamento con **OSRM corriendo en local** (Docker) sobre el extracto de OpenStreetMap del Perú publicado por Geofabrik, con el perfil de auto y el servicio `table`. No usa ninguna API externa ni claves: el contenedor se levanta solo para el cálculo y luego se apaga. Cuando no hay ruta, guarda `sin_ruta = true`. Es idempotente y muestra cuántos pares calculó, cuántos no tienen ruta y los 10 trayectos más largos para revisarlos a ojo. Los pasos para preparar OSRM (descargar el extracto, `osrm-extract`, `osrm-partition`, `osrm-customize`, `osrm-routed`) quedan en `data/geo/README.md`; el extracto y los archivos procesados no se suben al repositorio.
+- `cargar-geo.mjs`: carga los 25 departamentos y 196 provincias con su capital y coordenadas desde un archivo `data/geo/ubigeo.csv` (códigos de ubigeo del INEI). Las coordenadas salen de una fuente pública que se deja anotada en el README; antes de usarla, Alesso la revisa. El CSV trae también la altitud de cada capital, que no se carga en la base: solo la usa el ajuste de horas.
+- `calcular-trayectos.mjs`: calcula el tiempo y la distancia por carretera de cada capital de provincia a cada capital de departamento con **OSRM corriendo en local** (Docker) sobre el extracto de OpenStreetMap del Perú publicado por Geofabrik, con el perfil de auto y el servicio `table`. No usa ninguna API externa ni claves: el contenedor se levanta solo para el cálculo y luego se apaga. Trabaja en dos pasos: guarda lo que da OSRM, sin ajustar, en `data/geo/trayectos-osrm-crudo.csv` (que sí se sube al repositorio). Luego escribe en `trayecto` las horas ajustadas con `metodo = 'osrm_local_ajustado'`. Con `--sin-osrm` rehace el segundo paso desde el CSV, sin Docker. Es idempotente y se puede retomar si se corta. Al final muestra cuántos pares calculó, cuántos no tienen ruta, los 10 trayectos más largos para revisarlos a ojo y los avisos.
+  - **Sin ruta** (`sin_ruta = true`, sin km ni horas) en tres casos: OSRM no encuentra camino; la única ruta incluye más de 1 h en barco (OSM marca como ferry los viajes por río); o una de las dos capitales queda a **más de 10 km** de cualquier carretera. En el último caso, OSRM la ubicaría en una vía lejana e inventaría el trayecto, como pasa con Requena, Contamana, San Antonio del Estrecho y Esperanza.
+  - **Ajuste por altitud:** OSRM supone que se va al límite de velocidad y en la sierra se queda corto. Las horas se multiplican por **1,5** si la capital más alta del par está a **1000 m o más**, y por **1,05** si no. Se calibró con 7 tiempos en bus desde y hacia Trujillo. Tiene dos limitaciones conocidas: las rutas de la costa a la selva cruzan los Andes pero reciben 1,05, y las rutas largas por la costa que terminan en la sierra reciben 1,5 en todo el recorrido. Por eso, y porque pasado ese punto la cifra ya no orienta, más de 14 h se muestra como «más de 14 h por carretera». El detalle está en `data/geo/README.md`.
+  - **Preparar OSRM:** los pasos (descargar el extracto, `osrm-extract`, `osrm-partition`, `osrm-customize`, `osrm-routed`) quedan en `data/geo/README.md`. El extracto y los archivos procesados no se suben al repositorio.
 - Los tiempos salen de datos de OpenStreetMap (licencia ODbL): junto a cada estimado, la interfaz muestra «Estimado con datos de © colaboradores de OpenStreetMap» (puede ir como nota al pie del bloque de lugares).
-- Se corre una vez; los trayectos no cambian. Fuente `rumbo_trayectos`, tipo `calculado`.
+- Se corre una vez; los trayectos no cambian. Si cambian el factor o el umbral, se recalcula con `--sin-osrm`. Fuente `rumbo_trayectos`, tipo `calculado`.
 
 ### Hechos y tarjetas (Damer)
 Dos CSV en UTF-8 importados con `scripts/cargar-hechos.mjs` (idempotente por `ref_externa`; inserta como `aprobado`, `creado_por = 'humano'`).

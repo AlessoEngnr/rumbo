@@ -45,3 +45,6 @@ data/catalogo/revisar/
 
 # Ids de los datos sintéticos del panel (scripts/sembrar-prueba.mjs)
 data/prueba/
+
+# Extracto de OpenStreetMap y archivos de OSRM (ver data/geo/README.md)
+data/geo/osrm/

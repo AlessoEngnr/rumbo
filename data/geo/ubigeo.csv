@@ -1,0 +1,222 @@
+codigo,nombre,capital,lat,lon,altitud
+01,Amazonas,Chachapoyas,-6.229444,-77.872778,2338
+02,Áncash,Huaraz,-9.529722,-77.529167,3073
+03,Apurímac,Abancay,-13.628889,-72.886111,2500
+04,Arequipa,Arequipa,-16.393333,-71.528889,2429
+05,Ayacucho,Ayacucho,-13.160278,-74.225278,2797
+06,Cajamarca,Cajamarca,-7.154722,-78.510833,2731
+07,Callao,Callao,-12.063056,-77.146944,27
+08,Cusco,Cusco,-13.519167,-71.976667,3439
+09,Huancavelica,Huancavelica,-12.786944,-74.971389,3746
+10,Huánuco,Huánuco,-9.93,-76.239722,1921
+11,Ica,Ica,-14.063611,-75.729167,432
+12,Junín,Huancayo,-12.070833,-75.208889,3294
+13,La Libertad,Trujillo,-8.1,-79.030556,74
+14,Lambayeque,Chiclayo,-6.766944,-79.850556,28
+15,Lima,Lima,-12.045278,-77.030833,162
+16,Loreto,Iquitos,-3.748056,-73.244167,107
+17,Madre de Dios,Puerto Maldonado,-12.593611,-69.176667,204
+18,Moquegua,Moquegua,-17.194167,-70.933333,1428
+19,Pasco,Cerro de Pasco,-10.6825,-76.256944,4373
+20,Piura,Piura,-5.1525,-80.657778,57
+21,Puno,Puno,-15.840278,-70.028056,3848
+22,San Martín,Moyobamba,-6.034722,-76.974167,895
+23,Tacna,Tacna,-18.001944,-70.251944,583
+24,Tumbes,Tumbes,-3.571111,-80.459167,9
+25,Ucayali,Pucallpa,-8.368056,-74.543333,162
+0101,Chachapoyas,Chachapoyas,-6.229444,-77.872778,2338
+0102,Bagua,Bagua,-5.638889,-78.531111,408
+0103,Bongará,Jumbilla,-5.904444,-77.797778,2081
+0104,Condorcanqui,Santa María de Nieva,-4.592222,-77.864444,189
+0105,Luya,Lámud,-6.139167,-77.952222,2328
+0106,Rodríguez de Mendoza,Mendoza,-6.395278,-77.482222,1616
+0107,Utcubamba,Bagua Grande,-5.754722,-78.442778,444
+0201,Huaraz,Huaraz,-9.529722,-77.529167,3073
+0202,Aija,Aija,-9.780278,-77.610556,3421
+0203,Antonio Raymondi,Llamellín,-9.100833,-77.016944,3400
+0204,Asunción,Chacas,-9.162222,-77.365833,3387
+0205,Bolognesi,Chiquián,-10.151944,-77.156389,3410
+0206,Carhuaz,Carhuaz,-9.281389,-77.646667,2663
+0207,Carlos Fermín Fitzcarrald,San Luis,-9.094167,-77.328889,3145
+0208,Casma,Casma,-9.475833,-78.306389,59
+0209,Corongo,Corongo,-8.570833,-77.898889,3172
+0210,Huari,Huari,-9.347222,-77.170833,3114
+0211,Huarmey,Huarmey,-10.068889,-78.151667,30
+0212,Huaylas,Caraz,-9.048611,-77.804722,2273
+0213,Mariscal Luzuriaga,Piscobamba,-8.865,-77.357778,3326
+0214,Ocros,Ocros,-10.403333,-77.396667,3238
+0215,Pallasca,Cabana,-8.393056,-78.008889,3156
+0216,Pomabamba,Pomabamba,-8.821111,-77.460278,2964
+0217,Recuay,Recuay,-9.721667,-77.456389,3428
+0218,Santa,Chimbote,-9.041667,-78.607778,52
+0219,Sihuas,Sihuas,-8.554444,-77.630833,2767
+0220,Yungay,Yungay,-9.14,-77.744722,2517
+0301,Abancay,Abancay,-13.628889,-72.886111,2500
+0302,Andahuaylas,Andahuaylas,-13.656111,-73.389722,2836
+0303,Antabamba,Antabamba,-14.365278,-72.877222,3664
+0304,Aymaraes,Chalhuanca,-14.294444,-73.244722,2929
+0305,Cotabambas,Tambobamba,-13.946111,-72.174722,3267
+0306,Chincheros,Chincheros,-13.518333,-73.722778,2799
+0307,Grau,Chuquibambilla,-14.105,-72.707778,3360
+0401,Arequipa,Arequipa,-16.393333,-71.528889,2429
+0402,Camaná,Camaná,-16.624722,-72.711389,20
+0403,Caravelí,Caravelí,-15.7725,-73.365833,1811
+0404,Castilla,Aplao,-16.076111,-72.492222,625
+0405,Caylloma,Chivay,-15.640278,-71.603611,3683
+0406,Condesuyos,Chuquibamba,-15.839444,-72.651667,2916
+0407,Islay,Mollendo,-17.029167,-72.016389,73
+0408,La Unión,Cotahuasi,-15.212778,-72.889444,2696
+0501,Huamanga,Ayacucho,-13.160278,-74.225278,2797
+0502,Cangallo,Cangallo,-13.629167,-74.143889,2574
+0503,Huanca Sancos,Huanca Sancos,-13.919722,-74.334167,3433
+0504,Huanta,Huanta,-12.939444,-74.248056,2685
+0505,La Mar,San Miguel,-13.012778,-73.981111,2696
+0506,Lucanas,Puquio,-14.694167,-74.124444,3234
+0507,Parinacochas,Coracora,-15.016944,-73.781389,3166
+0508,Páucar del Sara Sara,Pausa,-15.278611,-73.344167,2536
+0509,Sucre,Querobamba,-14.011667,-73.838611,3516
+0510,Víctor Fajardo,Huancapi,-13.752222,-74.066667,3105
+0511,Vilcas Huamán,Vilcas Huamán,-13.6525,-73.953889,3494
+0601,Cajamarca,Cajamarca,-7.154722,-78.510833,2731
+0602,Cajabamba,Cajabamba,-7.623056,-78.046111,2687
+0603,Celendín,Celendín,-6.866944,-78.143056,2629
+0604,Chota,Chota,-6.559722,-78.646944,2430
+0605,Contumazá,Contumazá,-7.366667,-78.805278,2695
+0606,Cutervo,Cutervo,-6.377222,-78.818056,2665
+0607,Hualgayoc,Bambamarca,-6.679722,-78.518889,2556
+0608,Jaén,Jaén,-5.708889,-78.809167,728
+0609,San Ignacio,San Ignacio,-5.146111,-79.004722,1295
+0610,San Marcos,San Marcos,-7.335833,-78.17,2280
+0611,San Miguel,San Miguel de Pallaques,-7.0,-78.85,2612
+0612,San Pablo,San Pablo,-7.118611,-78.823333,2391
+0613,Santa Cruz,Santa Cruz de Succhabamba,-6.625833,-78.944167,2036
+0701,Callao,Callao,-12.063056,-77.146944,27
+0801,Cusco,Cusco,-13.519167,-71.976667,3439
+0802,Acomayo,Acomayo,-13.919444,-71.683611,3235
+0803,Anta,Anta,-13.457778,-72.1475,3363
+0804,Calca,Calca,-13.321111,-71.955556,2955
+0805,Canas,Yanaoca,-14.216667,-71.432222,3925
+0806,Canchis,Sicuani,-14.238056,-71.230833,3593
+0807,Chumbivilcas,Santo Tomás,-14.453333,-72.082222,3676
+0808,Espinar,Yauri,-14.793056,-71.413333,3976
+0809,La Convención,Quillabamba,-12.862778,-72.693333,1086
+0810,Paruro,Paruro,-13.761667,-71.847778,3086
+0811,Paucartambo,Paucartambo,-13.317778,-71.596667,2917
+0812,Quispicanchi,Urcos,-13.687778,-71.625278,3179
+0813,Urubamba,Urubamba,-13.305556,-72.116111,2885
+0901,Huancavelica,Huancavelica,-12.786944,-74.971389,3746
+0902,Acobamba,Acobamba,-12.843056,-74.569167,3449
+0903,Angaraes,Lircay,-12.982778,-74.718333,3345
+0904,Castrovirreyna,Castrovirreyna,-13.283333,-75.318333,3989
+0905,Churcampa,Churcampa,-12.739167,-74.387222,3295
+0906,Huaytará,Huaytará,-13.604722,-75.353056,2732
+0907,Tayacaja,Pampas,-12.399167,-74.868333,3282
+1001,Huánuco,Huánuco,-9.93,-76.239722,1921
+1002,Ambo,Ambo,-10.129167,-76.204444,2106
+1003,Dos de Mayo,La Unión,-9.837778,-76.803611,3275
+1004,Huacaybamba,Huacaybamba,-9.038056,-76.9525,3176
+1005,Huamalíes,Llata,-9.549722,-76.818611,3489
+1006,Leoncio Prado,Tingo María,-9.298056,-76.000556,667
+1007,Marañón,Huacrachuco,-8.604722,-77.149167,2914
+1008,Pachitea,Panao,-9.8975,-75.994167,2536
+1009,Puerto Inca,Puerto Inca,-9.378889,-74.965833,215
+1010,Lauricocha,Jesús,-10.078333,-76.631389,3499
+1011,Yarowilca,Chavinillo,-9.858889,-76.608889,3475
+1101,Ica,Ica,-14.063611,-75.729167,432
+1102,Chincha,Chincha Alta,-13.418333,-76.1325,140
+1103,Nasca,Nasca,-14.826944,-74.937222,618
+1104,Palpa,Palpa,-14.533889,-75.185,371
+1105,Pisco,Pisco,-13.71,-76.201667,39
+1201,Huancayo,Huancayo,-12.070833,-75.208889,3294
+1202,Concepción,Concepción,-11.918889,-75.3125,3303
+1203,Chanchamayo,La Merced,-11.056667,-75.3275,804
+1204,Jauja,Jauja,-11.775556,-75.500556,3425
+1205,Junín,Junín,-11.161389,-75.998333,4127
+1206,Satipo,Satipo,-11.253889,-74.636111,676
+1207,Tarma,Tarma,-11.42,-75.688056,3094
+1208,Yauli,La Oroya,-11.521944,-75.907778,3757
+1209,Chupaca,Chupaca,-12.057778,-75.289444,3286
+1301,Trujillo,Trujillo,-8.1,-79.030556,74
+1302,Ascope,Ascope,-7.713611,-79.107222,242
+1303,Bolívar,Bolívar,-7.153889,-77.702222,3157
+1304,Chepén,Chepén,-7.2275,-79.429444,160
+1305,Julcán,Julcán,-8.042778,-78.486389,3420
+1306,Otuzco,Otuzco,-7.902222,-78.565556,2701
+1307,Pacasmayo,San Pedro de Lloc,-7.418333,-79.514722,49
+1308,Pataz,Tayabamba,-8.275,-77.296111,3222
+1309,Sánchez Carrión,Huamachuco,-7.811111,-78.046667,3183
+1310,Santiago de Chuco,Santiago de Chuco,-8.145278,-78.173611,3126
+1311,Gran Chimú,Cascas,-7.479444,-78.819722,1278
+1312,Virú,Virú,-8.414444,-78.752778,88
+1401,Chiclayo,Chiclayo,-6.766944,-79.850556,28
+1402,Ferreñafe,Ferreñafe,-6.638889,-79.788333,38
+1403,Lambayeque,Lambayeque,-6.706944,-79.895278,24
+1501,Lima,Lima,-12.045278,-77.030833,162
+1502,Barranca,Barranca,-10.753333,-77.765,74
+1503,Cajatambo,Cajatambo,-10.473056,-76.993056,3396
+1504,Canta,Canta,-11.467222,-76.624444,2867
+1505,Cañete,San Vicente de Cañete,-13.077778,-76.387778,77
+1506,Huaral,Huaral,-11.495278,-77.206944,195
+1507,Huarochirí,Matucana,-11.845,-76.386111,2395
+1508,Huaura,Huacho,-11.108056,-77.610278,46
+1509,Oyón,Oyón,-10.668056,-76.773333,3648
+1510,Yauyos,Yauyos,-12.459722,-75.918333,2895
+1601,Maynas,Iquitos,-3.748056,-73.244167,107
+1602,Alto Amazonas,Yurimaguas,-5.884167,-76.128056,150
+1603,Loreto,Nauta,-4.501389,-73.569444,127
+1604,Mariscal Ramón Castilla,Caballococha,-3.906111,-70.516944,86
+1605,Requena,Requena,-5.063889,-73.856667,116
+1606,Ucayali,Contamana,-7.350556,-75.009722,138
+1607,Datem del Marañón,San Lorenzo,-4.831111,-76.555,134
+1608,Putumayo,San Antonio del Estrecho,-2.446944,-72.668056,131
+1701,Tambopata,Puerto Maldonado,-12.593611,-69.176667,204
+1702,Manu,Salvación,-12.837222,-71.365278,535
+1703,Tahuamanu,Iñapari,-10.945,-69.576667,238
+1801,Mariscal Nieto,Moquegua,-17.194167,-70.933333,1428
+1802,General Sánchez Cerro,Omate,-16.673611,-70.970556,2169
+1803,Ilo,Ilo,-17.625,-71.343333,33
+1901,Pasco,Cerro de Pasco,-10.6825,-76.256944,4373
+1902,Daniel Alcides Carrión,Yanahuanca,-10.491389,-76.516389,3203
+1903,Oxapampa,Oxapampa,-10.575,-75.404722,1832
+2001,Piura,Piura,-5.1525,-80.657778,57
+2002,Ayabaca,Ayabaca,-4.640556,-79.715278,2735
+2003,Huancabamba,Huancabamba,-5.238611,-79.450278,1955
+2004,Morropón,Chulucanas,-5.097222,-80.160278,135
+2005,Paita,Paita,-5.093056,-81.099444,71
+2006,Sullana,Sullana,-4.890556,-80.687778,76
+2007,Talara,Talara,-4.579444,-81.269444,23
+2008,Sechura,Sechura,-5.557222,-80.822222,12
+2101,Puno,Puno,-15.840278,-70.028056,3848
+2102,Azángaro,Azángaro,-14.908056,-70.195556,3878
+2103,Carabaya,Macusani,-14.068611,-70.431111,4311
+2104,Chucuito,Juli,-16.212778,-69.459444,3878
+2105,El Collao,Ilave,-16.086944,-69.638056,3907
+2106,Huancané,Huancané,-15.200833,-69.767778,3866
+2107,Lampa,Lampa,-15.364722,-70.367778,3881
+2108,Melgar,Ayaviri,-14.881667,-70.589444,3937
+2109,Moho,Moho,-15.360278,-69.499722,3902
+2110,San Antonio de Putina,Putina,-14.914167,-69.868889,3878
+2111,San Román,Juliaca,-15.483889,-70.133333,3877
+2112,Sandia,Sandia,-14.322222,-69.466389,2206
+2113,Yunguyo,Yunguyo,-16.226667,-69.095556,3850
+2201,Moyobamba,Moyobamba,-6.034722,-76.974167,895
+2202,Bellavista,Bellavista,-7.052222,-76.589722,330
+2203,El Dorado,San José De Sisa,-6.613889,-76.695278,342
+2204,Huallaga,Saposoa,-6.936667,-76.772222,317
+2205,Lamas,Lamas,-6.423889,-76.523333,764
+2206,Mariscal Cáceres,Juanjuí,-7.176667,-76.723889,299
+2207,Picota,Picota,-6.92,-76.330278,228
+2208,Rioja,Rioja,-6.0625,-77.168333,850
+2209,San Martín,Tarapoto,-6.489444,-76.360278,342
+2210,Tocache,Tocache,-8.188333,-76.509444,519
+2301,Tacna,Tacna,-18.001944,-70.251944,583
+2302,Candarave,Candarave,-17.268056,-70.250278,3427
+2303,Jorge Basadre,Locumba,-17.613889,-70.762778,589
+2304,Tarata,Tarata,-17.475,-70.031944,3077
+2401,Tumbes,Tumbes,-3.571111,-80.459167,9
+2402,Contralmirante Villar,Zorritos,-3.6775,-80.668056,11
+2403,Zarumilla,Zarumilla,-3.501111,-80.275556,15
+2501,Coronel Portillo,Pucallpa,-8.368056,-74.543333,162
+2502,Atalaya,Atalaya,-10.729722,-73.755278,256
+2503,Padre Abad,Aguaytía,-9.033611,-75.5075,275
+2504,Purús,Esperanza,-9.772222,-70.709722,228
