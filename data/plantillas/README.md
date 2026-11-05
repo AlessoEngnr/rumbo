@@ -130,6 +130,17 @@ T001,sal,Medicina Humana,duro,Un año lejos de casa,"Al titularte haces el SERUM
 
 Cada carrera (o familia) debería tener al menos una tarjeta `duro` y una `engancha`.
 
+### Tarjetas de grupo
+
+Algunas carreras del catálogo son casi la misma con otro nombre (Estomatología y Odontología, Agronomía e Ingeniería Agronómica). Están agrupadas en `data/catalogo/grupos-carrera.csv` (`grupo,carrera_id,nombre`).
+
+Si en la columna `carrera` escribes el **nombre de un grupo**, el script copia la tarjeta a cada carrera del grupo:
+
+- con la **familia de cada carrera** (la columna `familia` de la fila se revisa, pero no se usa en las copias);
+- con `ref_externa` = `{tu ref}-{carrera_id}`. Por eso, en una tarjeta de grupo la `ref_externa` puede tener **hasta 23 caracteres**.
+
+Si una copia tiene un error, no se guarda ninguna y el error sale una sola vez, en la fila de la tarjeta. Para usar otro archivo de grupos: `--grupos ruta.csv`.
+
 ### Reglas para escribir tarjetas
 
 1. **Máximo 3 frases.** El script cuenta las frases y rechaza las más largas.

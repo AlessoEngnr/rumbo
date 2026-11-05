@@ -14,6 +14,8 @@ import { readFileSync } from "node:fs";
 export const PREFIJO_PRUEBA = "PRUEBA-";
 export const COLUMNAS_HECHOS = ["ref_externa", "atributo_clave", "entidad_tipo", "entidad_ref", "valor", "texto_corto", "cita", "fuente_clave", "url", "fecha_fuente", "vence_el", "verificado_por"];
 export const COLUMNAS_TARJETAS = ["ref_externa", "familia", "carrera", "tipo", "titulo", "texto", "eje", "hechos_refs", "orden"];
+// Grupos de carreras con nombres casi iguales (data/catalogo/grupos-carrera.csv).
+export const COLUMNAS_GRUPOS = ["grupo", "carrera_id", "nombre"];
 const ENTIDADES = ["familia", "carrera", "institucion", "oferta", "programa"];
 const EJES = ["estudios", "ingresos", "lugar", "horario", "personas", "autonomia"];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -85,7 +87,8 @@ const contarFrases = (t) => t.trim().split(/(?<=[.!?…])\s+/).filter((f) => f.t
 
 // ---------- Contexto: lo que hace falta de la base para validar ----------
 // Recibe filas crudas (de la base o de una prueba) y arma índices de búsqueda.
-export function crearContexto({ atributos, fuentes, familias, carreras, instituciones, ofertas, programas, hechos = [], tarjetas = [], hoy = hoyLima() }) {
+// grupos: filas { grupo, carrera_id } de grupos-carrera.csv (opcional).
+export function crearContexto({ atributos, fuentes, familias, carreras, instituciones, ofertas, programas, hechos = [], tarjetas = [], grupos = [], hoy = hoyLima() }) {
   const instPorCodigo = new Map(instituciones.map((i) => [i.codigo, i]));
   const visible = (i) => i && i.activo !== false && i.licenciada !== false;
   const ctx = {
@@ -104,7 +107,17 @@ export function crearContexto({ atributos, fuentes, familias, carreras, instituc
     // `${atributo}|${entidad}` → ref_externa del hecho aprobado (para el índice único parcial)
     aprobados: new Map(),
     tarjetasPorRef: new Set(tarjetas.map((t) => t.ref_externa).filter(Boolean)),
+    // nombre normalizado del grupo → { nombre, carreraIds }
+    grupos: new Map(),
   };
+  for (const g of grupos) {
+    const clave = normalizar(g.grupo);
+    if (!clave || !g.carrera_id) continue;
+    if (!ctx.grupos.has(clave)) ctx.grupos.set(clave, { nombre: g.grupo.trim(), carreraIds: [] });
+    const ids = ctx.grupos.get(clave).carreraIds;
+    const id = g.carrera_id.trim().toLowerCase();
+    if (!ids.includes(id)) ids.push(id);
+  }
   for (const h of hechos) {
     const clave = claveEntidad(h);
     if (h.ref_externa) ctx.hechosPorRef.set(h.ref_externa, { id: h.id, estado: h.estado, clave: `${h.atributo_clave}|${clave}` });
@@ -123,7 +136,7 @@ async function leerTodo(db, tabla, columnas) {
   }
 }
 
-export async function cargarContexto(db) {
+export async function cargarContexto(db, { grupos = [] } = {}) {
   const [atributos, fuentes, familias, carreras, instituciones, ofertas, programas, hechos, tarjetas] = await Promise.all([
     leerTodo(db, "atributo", "clave, aplica_a, tipo_valor, opciones, vigencia_dias, fuentes_permitidas"),
     leerTodo(db, "fuente", "clave, id, activa"),
@@ -135,7 +148,7 @@ export async function cargarContexto(db) {
     leerTodo(db, "hecho", "id, ref_externa, atributo_clave, estado, familia_id, carrera_id, institucion_codigo, oferta_id, programa_id"),
     leerTodo(db, "tarjeta_realidad", "id, ref_externa"),
   ]);
-  return crearContexto({ atributos, fuentes, familias, carreras, instituciones, ofertas, programas, hechos, tarjetas });
+  return crearContexto({ atributos, fuentes, familias, carreras, instituciones, ofertas, programas, hechos, tarjetas, grupos });
 }
 
 // ---------- Resolver referencias del catálogo a un solo id ----------
@@ -400,6 +413,38 @@ export function validarTarjeta(ctx, d, hechosRef) {
   };
 }
 
+// ---------- Tarjetas de grupo ----------
+// Si la columna carrera es el nombre de un grupo, la tarjeta se copia a cada carrera activa del grupo,
+// con la familia de esa carrera y ref_externa = {ref}-{carrera_id}. Así, carreras casi iguales de
+// familias distintas (Agronomía e Ingeniería Agronómica) comparten tarjetas.
+// Devuelve null si no es un grupo, { errores } si no se puede expandir, o { filas: [datos...] }.
+const LARGO_ID = 37; // «-» + uuid
+export function expandirTarjeta(ctx, d) {
+  const grupo = d.carrera ? ctx.grupos?.get(normalizar(d.carrera)) : null;
+  if (!grupo) return null;
+  const errores = [];
+  if (!d.ref_externa) errores.push({ columna: "ref_externa", motivo: "está vacío" });
+  else if (d.ref_externa.length + LARGO_ID > 60) {
+    errores.push({ columna: "ref_externa", motivo: `en una tarjeta de grupo la ref_externa puede tener hasta ${60 - LARGO_ID} caracteres, porque se le añade el id de cada carrera` });
+  }
+  if (!d.familia) errores.push({ columna: "familia", motivo: "está vacío" });
+  else {
+    const r = resolverFamilia(ctx, d.familia);
+    if (r.error) errores.push({ columna: "familia", motivo: r.error });
+  }
+  const carreras = [];
+  for (const id of grupo.carreraIds) {
+    const c = ctx.carreraPorId.get(id);
+    if (!c) errores.push({ columna: "carrera", motivo: `el grupo «${grupo.nombre}» tiene la carrera ${id}, que no está en el catálogo` });
+    else if (c.activo !== false) carreras.push(c);
+  }
+  if (!errores.length && !carreras.length) errores.push({ columna: "carrera", motivo: `el grupo «${grupo.nombre}» no tiene carreras activas` });
+  if (errores.length) return { errores };
+  return {
+    filas: carreras.map((c) => ({ ...d, ref_externa: `${d.ref_externa}-${c.id}`, familia: c.familia_id ?? "", carrera: c.id, nombreCarrera: c.nombre })),
+  };
+}
+
 // ---------- Importar ----------
 // hechos y tarjetas: arreglos de { linea, datos, sobrantes } (de leerCsv) o null para saltar ese archivo.
 // Con dryRun (o sin db) solo valida.
@@ -454,21 +499,45 @@ export async function importar({ db, ctx, hechos = null, tarjetas = null, dryRun
     return { id: h.id };
   };
   const vistasT = new Map();
+  const guardarTarjeta = async (f, ref, registro) => {
+    const existia = ctx.tarjetasPorRef.has(ref);
+    if (!soloValidar) {
+      const { error } = await db.from("tarjeta_realidad").upsert(registro, { onConflict: "ref_externa" });
+      if (error) { rechazar(nombreTarjetas, f, ref, [{ columna: "(base)", motivo: error.message }]); return; }
+    }
+    ctx.tarjetasPorRef.add(ref);
+    resultados.push({ archivo: nombreTarjetas, fila: f.linea, ref, resultado: existia ? "actualizado" : "insertado", errores: [] });
+  };
   for (const f of tarjetas ?? []) {
     const d = f.datos;
+
+    // Tarjeta de grupo: todo o nada. Si una copia falla, no se guarda ninguna y se informa una sola vez.
+    const expansion = expandirTarjeta(ctx, d);
+    if (expansion) {
+      const errores = [...(expansion.errores ?? [])];
+      if (f.sobrantes) errores.push({ columna: "(fila)", motivo: "tiene más columnas que la cabecera; revisa comas sin comillas" });
+      if (d.ref_externa && vistasT.has(d.ref_externa)) errores.push({ columna: "ref_externa", motivo: `repetido: ya está en la fila ${vistasT.get(d.ref_externa)}` });
+      else if (d.ref_externa) vistasT.set(d.ref_externa, f.linea);
+      const copias = [];
+      for (const copia of expansion.filas ?? []) {
+        const v = validarTarjeta(ctx, copia, hechosRef);
+        if (vistasT.has(copia.ref_externa)) v.errores.push({ columna: "ref_externa", motivo: `${copia.ref_externa} repetido: ya está en la fila ${vistasT.get(copia.ref_externa)}` });
+        else vistasT.set(copia.ref_externa, f.linea);
+        v.errores.forEach((e) => errores.push(e.columna === "carrera" || e.columna === "familia" ? { ...e, motivo: `${copia.nombreCarrera}: ${e.motivo}` } : e));
+        copias.push({ ref: copia.ref_externa, registro: v.registro });
+      }
+      const unicos = [...new Map(errores.map((e) => [`${e.columna}|${e.motivo}`, e])).values()];
+      if (unicos.length) { rechazar(nombreTarjetas, f, d.ref_externa, unicos); continue; }
+      for (const c of copias) await guardarTarjeta(f, c.ref, c.registro);
+      continue;
+    }
+
     const v = validarTarjeta(ctx, d, hechosRef);
     if (f.sobrantes) v.errores.push({ columna: "(fila)", motivo: "tiene más columnas que la cabecera; revisa comas sin comillas" });
     if (d.ref_externa && vistasT.has(d.ref_externa)) v.errores.push({ columna: "ref_externa", motivo: `repetido: ya está en la fila ${vistasT.get(d.ref_externa)}` });
     else if (d.ref_externa) vistasT.set(d.ref_externa, f.linea);
     if (v.errores.length) { rechazar(nombreTarjetas, f, d.ref_externa, v.errores); continue; }
-
-    const existia = ctx.tarjetasPorRef.has(d.ref_externa);
-    if (!soloValidar) {
-      const { error } = await db.from("tarjeta_realidad").upsert(v.registro, { onConflict: "ref_externa" });
-      if (error) { rechazar(nombreTarjetas, f, d.ref_externa, [{ columna: "(base)", motivo: error.message }]); continue; }
-    }
-    ctx.tarjetasPorRef.add(d.ref_externa);
-    resultados.push({ archivo: nombreTarjetas, fila: f.linea, ref: d.ref_externa, resultado: existia ? "actualizado" : "insertado", errores: [] });
+    await guardarTarjeta(f, d.ref_externa, v.registro);
   }
   return resultados;
 }

@@ -13,12 +13,16 @@
 // Opciones:
 //   --hechos <ruta>     (por defecto data/hechos.csv)
 //   --tarjetas <ruta>   (por defecto data/tarjetas.csv)
+//   --grupos <ruta>     (por defecto data/catalogo/grupos-carrera.csv)
 // Si un archivo no existe, se salta. Termina con código 1 si hubo filas rechazadas.
+//
+// Grupos: si la columna carrera de una tarjeta es el nombre de un grupo, la tarjeta se copia a cada
+// carrera del grupo, con la familia de esa carrera y ref_externa = {ref}-{carrera_id}.
 
 import { existsSync } from "node:fs";
 import { basename } from "node:path";
 import { createClient } from "@supabase/supabase-js";
-import { COLUMNAS_HECHOS, COLUMNAS_TARJETAS, cargarContexto, importar, imprimirResultados, leerCsv } from "./lib/hechos-tarjetas.mjs";
+import { COLUMNAS_GRUPOS, COLUMNAS_HECHOS, COLUMNAS_TARJETAS, cargarContexto, importar, imprimirResultados, leerCsv } from "./lib/hechos-tarjetas.mjs";
 
 const args = process.argv.slice(2);
 const DRY_RUN = args.includes("--dry-run");
@@ -30,6 +34,7 @@ const opcion = (nombre, porDefecto) => {
 };
 const RUTA_HECHOS = opcion("--hechos", "data/hechos.csv");
 const RUTA_TARJETAS = opcion("--tarjetas", "data/tarjetas.csv");
+const RUTA_GRUPOS = opcion("--grupos", "data/catalogo/grupos-carrera.csv");
 
 if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SECRET_KEY) {
   console.error("✗ Faltan SUPABASE_URL o SUPABASE_SECRET_KEY. Ejecuta con --env-file=.env.local.");
@@ -52,10 +57,11 @@ function leer(ruta, columnas) {
 const hechos = leer(RUTA_HECHOS, COLUMNAS_HECHOS);
 const tarjetas = leer(RUTA_TARJETAS, COLUMNAS_TARJETAS);
 if (!hechos && !tarjetas) { console.log("No hay nada que cargar."); process.exit(0); }
+const grupos = (tarjetas && leer(RUTA_GRUPOS, COLUMNAS_GRUPOS)) || [];
 
 const db = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SECRET_KEY, { auth: { persistSession: false } });
 try {
-  const ctx = await cargarContexto(db);
+  const ctx = await cargarContexto(db, { grupos: grupos.map((f) => f.datos) });
   console.log("");
   const resultados = await importar({ db, ctx, hechos, tarjetas, dryRun: DRY_RUN, nombreHechos: basename(RUTA_HECHOS), nombreTarjetas: basename(RUTA_TARJETAS) });
   imprimirResultados(resultados, { dryRun: DRY_RUN });
