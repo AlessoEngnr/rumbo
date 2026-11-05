@@ -107,7 +107,7 @@ export type RespuestaResultados = {
   filtros: Filtros;
   n: number;
   n_grupo: Record<Grupo, number>;
-  /** Cuántos perfiles finales vienen de fin_* y cuántos se calcularon (test + propuestas aceptadas). */
+  /** Cuántos perfiles finales vienen de fin_* y cuántos se calcularon (sin fin_*: el del test). */
   origen_perfil: { guardado: number; calculado: number };
   /** Las 8 familias, de mayor a menor suma de % entre grupos. */
   familia_top1: { id: string; nombre: string; grupos: Record<Grupo, ConteoPct> }[];

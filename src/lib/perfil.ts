@@ -14,10 +14,11 @@ export const DIMENSION_INFO: Record<Dimension, { nombre: string; clase: string; 
   C: { nombre: "Convencional", clase: "Organizador", adjetivo: "organizado" },
 };
 
-/** Tope de la guía: el perfil no se aleja más de ±20 del test en ninguna dimensión. */
-export const TOPE_GUIA = 20;
-
-/** Lo que el cálculo necesita de una fila de propuesta_ia. */
+/**
+ * Una fila de propuesta_ia (guía anterior a la v3). Ya no mueve el perfil: el
+ * perfil final es el del test y lo que cambia es el ranking (src/lib/guia-puntaje.ts).
+ * Solo se cuentan en el panel las de evaluaciones antiguas.
+ */
 export type PropuestaDelta = { orden: number; dimension: Dimension; delta: number; aceptada: boolean | null };
 
 /** Fila de familia_carrera (pesos ya convertidos a number). */
@@ -32,22 +33,6 @@ export type FamiliaPesos = {
   peso_e: number;
   peso_c: number;
 };
-
-const limitar = (x: number, min: number, max: number) => Math.min(max, Math.max(min, x));
-
-/**
- * Perfil actual = perfil inicial + deltas de las propuestas aceptadas, en orden.
- * Cada dimensión queda entre 0 y 100 y a no más de ±TOPE_GUIA del test.
- */
-export function perfilActual(inicial: Perfil, propuestas: PropuestaDelta[]): Perfil {
-  const actual = { ...inicial };
-  for (const p of [...propuestas].sort((a, b) => a.orden - b.orden)) {
-    if (p.aceptada !== true) continue;
-    const d = p.dimension;
-    actual[d] = limitar(actual[d] + p.delta, Math.max(0, inicial[d] - TOPE_GUIA), Math.min(100, inicial[d] + TOPE_GUIA));
-  }
-  return actual;
-}
 
 /** Las 3 dimensiones más altas; los empates se resuelven en el orden R, I, A, S, E, C. */
 export function codigoHolland(perfil: Perfil): [Dimension, Dimension, Dimension] {
@@ -72,19 +57,6 @@ export function rankingFamilias<F extends FamiliaPesos>(perfil: Perfil, familias
   return familias
     .map((f) => ({ ...f, afinidad: afinidadFamilia(perfil, f) }))
     .sort((a, b) => b.afinidad - a.afinidad || a.orden - b.orden || a.id.localeCompare(b.id));
-}
-
-/**
- * Resultado al cerrar la sesión (HU12): perfil final (test + propuestas
- * aceptadas; sin propuestas queda igual al test), código Holland y top 3 de
- * familias con su afinidad. Es lo que se guarda en fin_*, codigo_holland y top1/2/3.
- */
-export function resultadoFinal(inicial: Perfil, propuestas: PropuestaDelta[], familias: FamiliaPesos[]) {
-  const perfil = perfilActual(inicial, propuestas);
-  const top3 = rankingFamilias(perfil, familias)
-    .slice(0, 3)
-    .map((f) => ({ id: f.id, afinidad: f.afinidad }));
-  return { perfil, codigo: codigoHolland(perfil), top3 };
 }
 
 export type Coincidencia = "top1" | "top3" | "fuera";

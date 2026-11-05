@@ -1,6 +1,7 @@
 import { db } from '@/lib/supabase';
 import { filaSus, validarEncuesta, type EstadoEncuesta, type RespuestaEncuesta } from '@/lib/encuesta';
-import { resultadoFinal, type FamiliaPesos, type PropuestaDelta } from '@/lib/perfil';
+import { codigoHolland, type FamiliaPesos } from '@/lib/perfil';
+import { rankingGuia } from '@/lib/guia-puntaje-servidor';
 import { DIMENSIONES, ERROR_EVALUACION, evaluacionValida, type Perfil } from '@/lib/test';
 import { ERROR_NO_EXISTE, ERROR_SESION_TERMINADA, columnaIni, errorSiNoEnCurso } from '@/lib/test-servidor';
 
@@ -47,7 +48,7 @@ export async function GET(request: Request) {
 
 // POST /api/encuesta { evaluacion_id, respuestas: [10 × 1–5], utilidad: 1–5 } → { codigo }
 // Cierra la sesión: guarda respuesta_sus (la base calcula el puntaje) y deja en
-// la evaluación el perfil final, el código Holland, el top 3, la utilidad,
+// la evaluación el perfil final (= el del test), el código Holland, el top 3 final de la guía, la utilidad,
 // estado = 'completa' y finalizada_at. Sin transacciones en supabase-js: si la
 // evaluación no se actualiza, se borra la respuesta_sus recién insertada.
 export async function POST(request: Request) {
@@ -63,8 +64,7 @@ export async function POST(request: Request) {
 
   // 1. Validación contra la base
   let ev: Awaited<ReturnType<typeof leer>>;
-  let propuestas: PropuestaDelta[];
-  let familias: FamiliaPesos[];
+  let top3: { id: string; final: number }[];
   try {
     ev = await leer(id);
     if (!ev) return Response.json({ error: ERROR_NO_EXISTE }, { status: 404 });
@@ -72,15 +72,10 @@ export async function POST(request: Request) {
     if (cerrada) return Response.json({ error: cerrada }, { status: 409 });
     if (!ev.inicial) return Response.json({ error: ERROR_SIN_PERFIL }, { status: 409 });
 
-    const [propRes, famRes] = await Promise.all([
-      db.from('propuesta_ia').select('orden, dimension, delta, aceptada').eq('evaluacion_id', id),
-      db.from('familia_carrera').select('id, nombre, orden, peso_r, peso_i, peso_a, peso_s, peso_e, peso_c'),
-    ]);
-    if (propRes.error) throw new Error(propRes.error.message);
+    const famRes = await db.from('familia_carrera').select('id, nombre, orden, peso_r, peso_i, peso_a, peso_s, peso_e, peso_c');
     if (famRes.error) throw new Error(famRes.error.message);
-    propuestas = (propRes.data ?? []) as PropuestaDelta[];
     // numeric(3,2) puede llegar como texto.
-    familias = ((famRes.data ?? []) as FilaFamilia[]).map((f) => ({
+    const familias: FamiliaPesos[] = ((famRes.data ?? []) as FilaFamilia[]).map((f) => ({
       id: f.id,
       nombre: f.nombre,
       orden: f.orden,
@@ -92,13 +87,16 @@ export async function POST(request: Request) {
       peso_c: Number(f.peso_c),
     }));
     if (familias.length < 3) throw new Error(`se esperaban 8 familias y hay ${familias.length}`);
+    // Top 3 = ranking final de la guía (base del test + reacciones y ejes), sección 6.
+    top3 = (await rankingGuia(id, ev.inicial, familias)).slice(0, 3);
   } catch (e) {
     console.error('POST /api/encuesta · lectura', e);
     return Response.json({ error: ERROR_INTERNO }, { status: 500 });
   }
 
-  // 2. Resultado final (si no hubo propuestas aceptadas, queda igual al test)
-  const { perfil, codigo, top3 } = resultadoFinal(ev.inicial, propuestas, familias);
+  // 2. Resultado final: el perfil RIASEC no cambia (fin_* = ini_*); lo que se mueve es el ranking.
+  const perfil = ev.inicial;
+  const codigo = codigoHolland(perfil);
 
   // 3a. respuesta_sus: la clave primaria es evaluacion_id, así que un envío doble choca aquí.
   const { error: errS } = await db.from('respuesta_sus').insert({ evaluacion_id: id, ...filaSus(respuestas) });
@@ -115,11 +113,11 @@ export async function POST(request: Request) {
       ...Object.fromEntries(DIMENSIONES.map((d) => [`fin_${d.toLowerCase()}`, perfil[d]])),
       codigo_holland: codigo.join(''),
       top1_familia_id: top3[0].id,
-      top1_pct: top3[0].afinidad,
+      top1_pct: top3[0].final,
       top2_familia_id: top3[1].id,
-      top2_pct: top3[1].afinidad,
+      top2_pct: top3[1].final,
       top3_familia_id: top3[2].id,
-      top3_pct: top3[2].afinidad,
+      top3_pct: top3[2].final,
       utilidad,
       estado: 'completa',
       finalizada_at: new Date().toISOString(),

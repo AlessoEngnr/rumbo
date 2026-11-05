@@ -1,9 +1,10 @@
 // Lectura y agregados del panel (HU13). Solo en el servidor (usa la clave secreta).
-// El perfil final sale de fin_* si está guardado completo; si no, de perfilActual
-// (test + propuestas aceptadas), igual que GET /api/perfil.
+// El perfil final sale de fin_* si está guardado completo; si no, es el del test
+// (la guía v3 ya no mueve el perfil: fin_* = ini_*). El top 3 sale de top1–3 si
+// están guardados (ranking final de la guía, con su ajuste); si no, del perfil final.
 import { db, leerTodo } from '@/lib/supabase';
 import { DIMENSIONES, type Dimension, type Perfil } from '@/lib/test';
-import { codigoHolland, perfilActual, rankingFamilias, type FamiliaPesos, type PropuestaDelta } from '@/lib/perfil';
+import { codigoHolland, rankingFamilias, type FamiliaPesos, type PropuestaDelta } from '@/lib/perfil';
 import {
   FILTRO_EDAD,
   FILTRO_INSTITUCION,
@@ -20,7 +21,9 @@ import {
 type Letra = 'r' | 'i' | 'a' | 's' | 'e' | 'c';
 type Uno<T> = T | T[] | null;
 
-type FilaEvaluacion = Record<`ini_${Letra}` | `fin_${Letra}`, number | null> & {
+type FilaEvaluacion = Record<`ini_${Letra}` | `fin_${Letra}`, number | null> &
+  Record<`top${1 | 2 | 3}_familia_id`, string | null> &
+  Record<`top${1 | 2 | 3}_pct`, number | null> & {
   id: string;
   estado: Estado;
   motivo_exclusion: string | null;
@@ -67,9 +70,9 @@ export type EvaluacionPanel = {
   inicial: Perfil | null;
   final: Perfil | null;
   origen_final: 'guardado' | 'calculado' | null;
-  /** Familias de mayor a menor afinidad con el perfil final. */
+  /** Familias de mayor a menor: el top 3 guardado (si lo hay) y luego el resto por afinidad con el perfil final. */
   ranking: string[];
-  /** Las 3 primeras familias con su afinidad (%). */
+  /** Las 3 primeras familias con su afinidad (%); si están guardadas, con el ajuste de la guía. */
   top3: { id: string; afinidad: number }[];
   grado_ciclo: string;
   /** Solo universitarios. */
@@ -92,10 +95,18 @@ function perfilDe(fila: FilaEvaluacion, prefijo: 'ini' | 'fin'): Perfil | null {
 const SELECT_EVALUACION = [
   'id, estado, motivo_exclusion, iniciada_at, finalizada_at, utilidad',
   'ini_r, ini_i, ini_a, ini_s, ini_e, ini_c, fin_r, fin_i, fin_a, fin_s, fin_e, fin_c',
+  'top1_familia_id, top1_pct, top2_familia_id, top2_pct, top3_familia_id, top3_pct',
   'participante!inner(codigo, grupo, edad, tipo_institucion, orientacion_previa, grado_ciclo, oferta(carrera(nombre, familia_id), institucion(nombre)))',
   `respuesta_sus(puntaje, ${ITEMS_SUS.join(', ')})`,
   'propuesta_ia(orden, dimension, delta, aceptada)',
 ].join(', ');
+
+/** top1–3 guardados al cerrar (POST /api/encuesta), o null si falta alguno. */
+function topGuardado(fila: FilaEvaluacion): { id: string; afinidad: number }[] | null {
+  const top = ([1, 2, 3] as const).map((i) => ({ id: fila[`top${i}_familia_id`], afinidad: fila[`top${i}_pct`] }));
+  if (top.some((t) => t.id === null || t.afinidad === null)) return null;
+  return top as { id: string; afinidad: number }[];
+}
 
 /** Lee todas las evaluaciones y las 8 familias. */
 export async function leerEvaluaciones(): Promise<{ evaluaciones: EvaluacionPanel[]; familias: FamiliaPesos[] }> {
@@ -126,11 +137,13 @@ export async function leerEvaluaciones(): Promise<{ evaluaciones: EvaluacionPane
     const propuestas = f.propuesta_ia ?? [];
     const inicial = perfilDe(f, 'ini');
     const guardado = perfilDe(f, 'fin');
-    const final = guardado ?? (inicial ? perfilActual(inicial, propuestas) : null);
+    const final = guardado ?? inicial;
     const sus = uno(f.respuesta_sus);
     const oferta = uno(p.oferta);
     const carrera = uno(oferta?.carrera ?? null);
     const ranking = final ? rankingFamilias(final, familias) : [];
+    const top3 = topGuardado(f) ?? ranking.slice(0, 3).map((x) => ({ id: x.id, afinidad: x.afinidad }));
+    const orden = [...top3.map((x) => x.id), ...ranking.map((x) => x.id).filter((id) => !top3.some((t) => t.id === id))];
     evaluaciones.push({
       codigo: p.codigo,
       grupo: p.grupo,
@@ -148,8 +161,8 @@ export async function leerEvaluaciones(): Promise<{ evaluaciones: EvaluacionPane
       inicial,
       final,
       origen_final: guardado ? 'guardado' : final ? 'calculado' : null,
-      ranking: ranking.map((x) => x.id),
-      top3: ranking.slice(0, 3).map((x) => ({ id: x.id, afinidad: x.afinidad })),
+      ranking: orden,
+      top3,
       grado_ciclo: p.grado_ciclo,
       universidad: uno(oferta?.institucion ?? null)?.nombre ?? null,
       carrera: carrera?.nombre ?? null,

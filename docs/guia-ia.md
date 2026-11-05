@@ -81,7 +81,7 @@ La interfaz muestra siempre «estimado» junto a las horas. No se dan precios de
 **Agenda (en este orden)**
 1. `residencia`: «¿En qué departamento y provincia vive tu familia?».
 2. `lugares`: «¿En qué departamentos te imaginas estudiando? Hasta 3».
-3. `lejania` por cada lugar con más de 1,5 h o sin carretera: la IA da el estimado y la frecuencia («Desde Otuzco hasta Lima son unas 11 h por carretera. Con esa distancia, lo viable sería visitarlos más o menos una vez al mes. ¿Cómo te sentirías con eso?») y registra la nota `lugar`. Si el alumno dice que no se iría, la IA le ofrece quitar ese lugar, sin quitarlo por su cuenta.
+3. `lejania` por cada lugar con más de 1,5 h o sin carretera (si el par no está en `trayecto`, no se pide: la IA no tendría el estimado; la misma ciudad nunca se pide): la IA da el estimado y la frecuencia («Desde Otuzco hasta Lima son unas 11 h por carretera. Con esa distancia, lo viable sería visitarlos más o menos una vez al mes. ¿Cómo te sentirías con eso?») y registra la nota `lugar`. Si el alumno dice que no se iría, la IA le ofrece quitar ese lugar, sin quitarlo por su cuenta.
 4. `elegir`: carreras en mente.
 5. `motivo` por cada carrera sin motivo.
 6. `presion` por cada presión marcada (excepto «Nada en especial»).
@@ -103,13 +103,19 @@ La interfaz muestra siempre «estimado» junto a las horas. No se dan precios de
 3. **Dónde estudiarla:** una fila por lugar del alumno donde se ofrece: departamento, número de universidades, horas estimadas y frecuencia de visitas. Fuente: catálogo SUNEDU.
 4. **Qué se hace** y **cursos típicos**.
 5. **Tarjetas** «Lo duro» y «Lo que engancha» (de la carrera; si no tiene, de su familia; si no hay, aviso). Botones de reacción y recuadro «Tu porqué» con la nota editable.
+   - Cada carrera (y cada familia) puede tener **hasta 6 tarjetas**, `orden` 1 a 6, alternando `duro` y `engancha`. Se muestran todas, por `orden`.
+   - Solo las **2 primeras** son obligatorias (reacción y porqué). Las demás son opcionales: no cuentan para avanzar ni para el progreso «n/m» del foco, y el chat no las pide. Si el alumno reacciona a una, sí suma al puntaje (sección 6).
+   - Si la carrera no tiene tarjetas propias, se usan las de su familia (`carrera_id` null), con la misma regla de las 2 primeras.
+   - Las tarjetas de grupo (`data/catalogo/grupos-carrera.csv`) ya se copian a cada carrera al importar, así que la agenda solo busca por `carrera_id`.
+   - Una tarjeta de familia que comparten dos focos se reacciona una sola vez (hay una nota `reaccion` activa por tarjeta).
 6. **«Lo que dijiste al ver esta carrera»**: la nota `eje` de este foco.
 
-**Agenda por foco:** `reaccion` por tarjeta → `porque` por tarjeta → `eje` (pregunta de estilo de vida apoyada en un dato del foco) → `otro_foco` → `listo2`.
+**Agenda por foco:** por cada una de las 2 tarjetas obligatorias, `reaccion` → `porque` (el porqué está hecho cuando la nota `reaccion` tiene `resumen`) → `eje` (pregunta de estilo de vida apoyada en un dato del foco) → `otro_foco` → `listo2`. El foco en pantalla es `foco_actual` si sigue siendo un foco; si no, el primero.
 
 **Eje del foco:** el primero del perfil de la familia del foco con un polo definido (no `mixto`) que el alumno aún no tenga; si no hay, el primero sin responder. Si el alumno ya tiene notas `lugar`, el eje `lugar` se considera respondido solo si hay una nota `eje` de lugar; la IA puede apoyarse en lo que dijo de la lejanía.
+- **Cómo se calcula** (`ejesDeFocos` en `src/lib/guia-agenda.ts`): los ejes se reparten en el orden de los focos; cada foco toma el primer eje de su familia con polo definido que no se haya llevado un foco anterior y, si no queda ninguno, el primer eje libre (orden fijo: estudios, ingresos, lugar, horario, personas, autonomía). No se mira qué respondió el alumno: si se recalculara con sus respuestas, al responder el eje del foco cambiaría al siguiente y el foco nunca quedaría completo.
 
-**Para avanzar (cierre provisional):** todos los focos completos.
+**Para avanzar (cierre provisional):** todos los focos completos y, además, la fase 1 completa (si el alumno volvió a la fase 1 y añadió un lugar lejano o una carrera, eso también falta). Sin ningún foco posible (no sabe sus carreras y la familia n.º 1 no tiene carreras en sus lugares), la fase 2 no pide nada.
 
 ---
 
@@ -147,7 +153,9 @@ La misma nota se ve en la izquierda y en el lienzo; se edita en cualquiera de lo
 | `personas` | `personas_ok`, `datos_cosas`, `sin_preferencia` | ficha «qué se hace» |
 | `autonomia` | `instrucciones_claras`, `decidir_solo`, `sin_preferencia` | ficha «qué se hace» |
 
-**Al cerrar (`/api/encuesta`):** `fin_*` = `ini_*`; `codigo_holland` sin cambios; `top1–3` = ranking final. `TOPE_GUIA` y el ±20 por dimensión dejan de usarse.
+**Al cerrar (`/api/encuesta`):** `fin_*` = `ini_*`; `codigo_holland` sin cambios; `top1–3` = ranking final y `top1–3_pct` = su puntaje final (base + ajuste, puede pasar de 100 o bajar de 0). `TOPE_GUIA` y el ±20 por dimensión dejan de usarse.
+
+**Dónde está:** `ajusteFamilia` y `rankingFinal` en `src/lib/guia-puntaje.ts` (puras; `rankingFinal` recibe la salida de `rankingFamilias` y devuelve por familia `{base, ajuste, final, detalle[]}`); la lectura de notas y perfiles, en `src/lib/guia-puntaje-servidor.ts`. Si hubiera dos notas activas para la misma tarjeta o el mismo eje, manda la más reciente. Una reacción a una carrera sin familia no suma a nadie. `GET /api/perfil` muestra el ranking final; el panel toma el top 3 de `top1–3` cuando están guardados y, si no, lo calcula con el perfil final.
 
 ---
 
@@ -429,7 +437,7 @@ T001,sal,Medicina Humana,duro,Un año lejos de casa,"Al titularte haces el SERUM
 
 **Mínimo para el piloto:**
 - `perfil_*` de las 8 familias;
-- tarjetas `duro` y `engancha` por carrera para las 10 a 12 carreras más elegidas, y 2 por familia como respaldo;
+- tarjetas `duro` y `engancha` por carrera para las 10 a 12 carreras más elegidas, y 2 por familia como respaldo (hasta 6 por carrera o familia, `orden` 1 a 6 alternando; solo las 2 primeras son obligatorias en la guía, sección 4);
 - `ingreso_egresados` y `servicio_post_egreso` de esas carreras;
 - `duracion_anios` de sus ofertas.
 

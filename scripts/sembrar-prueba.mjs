@@ -30,7 +30,7 @@ const ARCHIVO = "data/prueba/ids.json";
 const DEPARTAMENTO = "LA LIBERTAD";
 const N_PRE = 26;
 const N_UNI = 24;
-const TOPE_GUIA = 20; // igual que TOPE_GUIA en src/lib/perfil.ts
+const TOPE_GUIA = 20; // tope de la guía anterior a la v3 (±20 por dimensión): solo simula sesiones antiguas con propuesta_ia
 
 if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SECRET_KEY) {
   console.error("✗ Faltan SUPABASE_URL o SUPABASE_SECRET_KEY. Ejecuta con --env-file=.env.local.");

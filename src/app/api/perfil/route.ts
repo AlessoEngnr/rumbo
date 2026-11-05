@@ -6,14 +6,13 @@ import {
   agruparCarreras,
   codigoHolland,
   nombrePerfil,
-  perfilActual,
   puestoFamilia,
-  rankingFamilias,
   type ContrasteCarrera,
   type ErrorPerfil,
   type FilaOfertaPerfil,
   type RespuestaPerfil,
 } from '@/lib/perfil';
+import { rankingGuia } from '@/lib/guia-puntaje-servidor';
 
 export const dynamic = 'force-dynamic';
 
@@ -50,11 +49,12 @@ type FilaOfertaActual = {
 const conflicto = (cuerpo: ErrorPerfil) => Response.json(cuerpo, { status: 409 });
 
 // GET /api/perfil?evaluacion=<id> → RespuestaPerfil
-// Perfil actual (test + propuestas aceptadas de la guía), código Holland,
-// afinidad con las 8 familias, carreras de las 3 primeras con oferta en el
-// departamento del participante, contraste con la carrera actual (universitarios)
-// e historial de propuestas. Con la sesión completa (HU12) el perfil es el
-// guardado en fin_* y la pantalla queda en solo lectura.
+// Perfil del test (la guía ya no lo mueve), código Holland, las 8 familias con el
+// ranking final de la guía (afinidad = base + ajuste, sección 6 de docs/guia-ia.md),
+// carreras de las 3 primeras con oferta en el departamento del participante,
+// contraste con la carrera actual (universitarios) e historial de propuestas
+// antiguas (propuesta_ia ya no se usa). Con la sesión completa (HU12) el perfil es
+// el guardado en fin_* y la pantalla queda en solo lectura.
 export async function GET(request: Request) {
   const id = new URL(request.url).searchParams.get('evaluacion');
   if (!evaluacionValida(id)) return Response.json({ error: ERROR_EVALUACION }, { status: 400 });
@@ -115,9 +115,10 @@ export async function GET(request: Request) {
     const guardado = DIMENSIONES.every((d) => fin(d) !== null)
       ? (Object.fromEntries(DIMENSIONES.map((d) => [d, fin(d)])) as Perfil)
       : null;
-    const actual = ev.estado === 'completa' && guardado ? guardado : perfilActual(inicial, propuestas);
+    // fin_* = ini_* en las sesiones nuevas; las antiguas pudieron guardar otro perfil y se respeta.
+    const actual = ev.estado === 'completa' && guardado ? guardado : inicial;
     const codigo = codigoHolland(actual);
-    const ranking = rankingFamilias(actual, familias);
+    const ranking = await rankingGuia(id, actual, familias);
     const top3 = ranking.slice(0, 3).map((f) => f.id);
 
     const filas = await leerTodo<FilaOfertaPerfil>((d, h) =>
@@ -155,7 +156,7 @@ export async function GET(request: Request) {
         id: f.id,
         nombre: f.nombre,
         descripcion: f.descripcion,
-        afinidad: f.afinidad,
+        afinidad: f.final,
         ficha: { que_se_hace: f.que_se_hace, cursos_tipicos: f.cursos_tipicos, donde_se_trabaja: f.donde_se_trabaja },
       })),
       carreras: Object.fromEntries(top3.map((f) => [f, agrupadas[f] ?? []])),

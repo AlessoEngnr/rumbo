@@ -352,8 +352,8 @@ function Resultados({ filtros, onFiltros }: { filtros: Filtros; onFiltros: (f: F
                     max={maxRedondo(Math.max(1, ...grupos.map((g) => r.cambio_medio[g] ?? 0)))}
                   />
                   <p className="muted small">
-                    {r.origen_perfil.guardado} perfiles finales guardados · {r.origen_perfil.calculado} calculados con el test y las
-                    propuestas aceptadas.
+                    {r.origen_perfil.guardado} perfiles finales guardados · {r.origen_perfil.calculado} tomados del test (la guía no
+                    cambia el perfil).
                   </p>
                 </section>
               </div>
