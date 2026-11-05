@@ -1,0 +1,1210 @@
+// Motor de la guía sin IA (HU10, secciones 3, 4, 8, 11 y 12 de docs/guia-ia.md).
+// Solo en el servidor (usa la clave secreta). Lee la base, arma EstadoAgenda y le pide
+// a guia-agenda.ts qué falta, a guia-puntaje.ts el ranking, a guia-lugares.ts las frases
+// de lejanía y a guia-textos.ts las preguntas y sugerencias. Aquí no se decide nada que
+// ya decidan esos módulos.
+import { db, leerTodo } from '@/lib/supabase';
+import { codigoHolland, nombrePerfil, rankingFamilias, type FamiliaPesos } from '@/lib/perfil';
+import { rankingFinal, type NotaPuntaje } from '@/lib/guia-puntaje';
+import { leerPerfiles } from '@/lib/guia-puntaje-servidor';
+import {
+  ejeDelFoco,
+  focosFase2,
+  focoVigente,
+  lugaresDeBusqueda,
+  pendientesFase1,
+  pendientesFoco,
+  pideLejania,
+  progresoFoco,
+  puedeAvanzar,
+  siguientePendiente,
+  tarjetasDelFoco,
+  TARJETAS_OBLIGATORIAS,
+  type Avance,
+  type EstadoAgenda,
+  type Objetivo,
+  type Pendiente,
+} from '@/lib/guia-agenda';
+import { frecuenciaVisitas, horasTexto, mismaCiudad, NOTA_OSM, type Trayecto } from '@/lib/guia-lugares';
+import {
+  ETIQUETA_PRESION,
+  ETIQUETA_REACCION,
+  NOMBRE_EJE,
+  etiquetaPendiente,
+  inicioFase2,
+  lista,
+  preguntaDe,
+  saludoInicial,
+  sugerenciasDe,
+  type ContextoTextos,
+  type DatoTexto,
+} from '@/lib/guia-textos';
+import {
+  buscarCarreras,
+  carrerasDeFamilia,
+  ofertaEnLugares,
+  type AvanceVista,
+  type CarreraCatalogoGuia,
+  type CarreraVista,
+  type DatoClave,
+  type EstadoGuia,
+  type FamiliaFase1,
+  type LienzoFase2,
+  type MensajeVista,
+  type NotaVista,
+  type PendienteVista,
+  type TarjetaVista,
+  type TrayectoVista,
+} from '@/lib/guia-estado';
+import type { Accion } from '@/lib/guia-acciones';
+import {
+  MAX_CARRERAS_EN_MENTE,
+  MAX_LUGARES,
+  VALORES_EJE,
+  VALORES_LUGAR,
+  VALORES_REACCION,
+  type Eje,
+  type FilaGuiaSesion,
+  type FilaOfertaPorDepartamento,
+  type RolMensaje,
+  type ValorReaccion,
+} from '@/lib/guia-tipos';
+import { DIMENSIONES, type Perfil } from '@/lib/test';
+import { ERROR_NO_EXISTE, columnaIni, errorSiNoEnCurso } from '@/lib/test-servidor';
+
+// ---------------------------------------------------------------------
+// Errores con código HTTP
+// ---------------------------------------------------------------------
+export class ErrorGuia extends Error {
+  constructor(
+    public status: 400 | 404 | 409,
+    mensaje: string,
+    public extra: Record<string, unknown> = {},
+  ) {
+    super(mensaje);
+  }
+}
+
+/** Respuesta JSON para un error de la guía; los inesperados van como 500 con el mensaje dado. */
+export function respuestaError(e: unknown, ruta: string, mensaje500: string) {
+  if (e instanceof ErrorGuia) return Response.json({ error: e.message, ...e.extra }, { status: e.status });
+  console.error(ruta, e);
+  return Response.json({ error: mensaje500 }, { status: 500 });
+}
+
+export const ERROR_SIN_PERFIL = 'Aún no tienes un perfil: primero termina el mini test.';
+export const ERROR_GUIA_TERMINADA = 'Ya terminaste la guía; tus respuestas quedaron guardadas. Sigue con la encuesta.';
+export const DESTINO_ENCUESTA = '/participar/encuesta';
+
+const falla = (que: string, error: { message: string } | null) => {
+  if (error) throw new Error(`${que}: ${error.message}`);
+};
+const unicos = <T>(xs: T[]) => [...new Set(xs)];
+const LOTE = 100;
+const lotes = <T>(xs: T[]) => Array.from({ length: Math.ceil(xs.length / LOTE) }, (_, i) => xs.slice(i * LOTE, (i + 1) * LOTE));
+
+// ---------------------------------------------------------------------
+// Datos que no cambian durante la sesión (en memoria por 10 min)
+// ---------------------------------------------------------------------
+const TTL = 10 * 60 * 1000;
+function enMemoria<T>(cargar: () => Promise<T>): () => Promise<T> {
+  let cache: { at: number; valor: Promise<T> } | null = null;
+  return () => {
+    if (cache && Date.now() - cache.at < TTL) return cache.valor;
+    const valor = cargar();
+    const esta = { at: Date.now(), valor };
+    cache = esta;
+    // Si falla, la próxima llamada vuelve a intentar.
+    valor.catch(() => {
+      if (cache === esta) cache = null;
+    });
+    return valor;
+  };
+}
+
+export type Geo = {
+  departamentos: { codigo: string; nombre: string; capital: string }[];
+  provincias: { codigo: string; departamento_codigo: string; nombre: string; capital: string }[];
+  depPorCodigo: Map<string, { codigo: string; nombre: string; capital: string }>;
+  provPorCodigo: Map<string, { codigo: string; departamento_codigo: string; nombre: string; capital: string }>;
+  /** Código INEI → nombre en el catálogo ('13' → 'LA LIBERTAD'). */
+  nombreCatalogo: Map<string, string>;
+};
+
+export const leerGeo = enMemoria<Geo>(async () => {
+  const [d, p, c] = await Promise.all([
+    db.from('ubigeo_departamento').select('codigo, nombre, capital').order('codigo'),
+    db.from('ubigeo_provincia').select('codigo, departamento_codigo, nombre, capital').order('codigo'),
+    db.from('departamento_catalogo').select('nombre_catalogo, departamento_codigo'),
+  ]);
+  falla('ubigeo_departamento', d.error);
+  falla('ubigeo_provincia', p.error);
+  falla('departamento_catalogo', c.error);
+  const departamentos = (d.data ?? []) as Geo['departamentos'];
+  const provincias = (p.data ?? []) as Geo['provincias'];
+  return {
+    departamentos,
+    provincias,
+    depPorCodigo: new Map(departamentos.map((x) => [x.codigo, x])),
+    provPorCodigo: new Map(provincias.map((x) => [x.codigo, x])),
+    nombreCatalogo: new Map(
+      ((c.data ?? []) as { nombre_catalogo: string; departamento_codigo: string }[]).map((x) => [x.departamento_codigo, x.nombre_catalogo]),
+    ),
+  };
+});
+
+export type CatalogoGuia = { lista: CarreraCatalogoGuia[]; porId: Map<string, CarreraCatalogoGuia>; familiaDe: Record<string, string | null> };
+
+/** Catálogo nacional agrupado por carrera, desde v_oferta_por_departamento. */
+export const leerCatalogo = enMemoria<CatalogoGuia>(async () => {
+  type Fila = Pick<FilaOfertaPorDepartamento, 'carrera_id' | 'carrera' | 'familia_id' | 'departamento_codigo' | 'universidades'>;
+  const filas = await leerTodo<Fila>((desde, hasta) =>
+    db
+      .from('v_oferta_por_departamento')
+      .select('carrera_id, carrera, familia_id, departamento_codigo, universidades')
+      .order('carrera_id')
+      .order('departamento_catalogo')
+      .range(desde, hasta),
+  );
+  const porId = new Map<string, CarreraCatalogoGuia>();
+  for (const f of filas) {
+    let c = porId.get(f.carrera_id);
+    if (!c) porId.set(f.carrera_id, (c = { id: f.carrera_id, nombre: f.carrera, familia_id: f.familia_id, oferta: {} }));
+    if (f.departamento_codigo) c.oferta[f.departamento_codigo] = (c.oferta[f.departamento_codigo] ?? 0) + Number(f.universidades);
+  }
+  const lista = [...porId.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+  return { lista, porId, familiaDe: Object.fromEntries(lista.map((c) => [c.id, c.familia_id])) };
+});
+
+// ---------------------------------------------------------------------
+// Contexto de una evaluación
+// ---------------------------------------------------------------------
+type FamiliaGuia = FamiliaPesos & {
+  descripcion: string;
+  que_se_hace: string | null;
+  cursos_tipicos: string | null;
+  donde_se_trabaja: string | null;
+};
+
+type FilaNota = NotaVista & { activa: boolean; reemplaza_a: string | null };
+
+type FilaTarjeta = {
+  id: string;
+  familia_id: string;
+  carrera_id: string | null;
+  tipo: 'duro' | 'engancha';
+  titulo: string;
+  texto: string;
+  eje: Eje | null;
+  hechos: string[];
+  orden: number;
+  activa: boolean;
+};
+
+type Evaluacion = {
+  estado: 'en_curso' | 'completa' | 'excluida';
+  grupo: 'pre' | 'uni';
+  inicial: Perfil;
+  carreraActual: { nombre: string; familia_id: string | null } | null;
+};
+
+type Contexto = {
+  id: string;
+  ev: Evaluacion;
+  sesion: FilaGuiaSesion;
+  /** true si la sesión se creó en esta llamada. */
+  nueva: boolean;
+  familias: FamiliaGuia[];
+  notas: FilaNota[];
+  geo: Geo;
+  cat: CatalogoGuia;
+  /** Nombre de carreras en mente que ya no están en el catálogo visible. */
+  nombresExtra: Record<string, string>;
+  trayectos: Record<string, Trayecto | null>;
+  tarjetas: FilaTarjeta[];
+  agenda: EstadoAgenda;
+  rankingTest: (FamiliaGuia & { afinidad: number })[];
+};
+
+const COLUMNAS_NOTA = 'id, tipo, departamento, carrera_id, tarjeta_id, presion, eje, valor, resumen, cita, origen, activa, reemplaza_a, created_at';
+const COLUMNAS_TARJETA = 'id, familia_id, carrera_id, tipo, titulo, texto, eje, hechos, orden, activa';
+type Letra = 'r' | 'i' | 'a' | 's' | 'e' | 'c';
+type FilaEvaluacion = Record<`ini_${Letra}`, number | null> & {
+  estado: Evaluacion['estado'];
+  participante:
+    | { grupo: 'pre' | 'uni'; carrera_actual_oferta_id: string | null }
+    | { grupo: 'pre' | 'uni'; carrera_actual_oferta_id: string | null }[]
+    | null;
+};
+
+/** Evaluación con perfil del test. 404 si no existe, 409 si no hay perfil. No revisa el estado. */
+export async function leerEvaluacionGuia(id: string): Promise<Evaluacion> {
+  const { data, error } = await db
+    .from('evaluacion')
+    .select('estado, ini_r, ini_i, ini_a, ini_s, ini_e, ini_c, participante(grupo, carrera_actual_oferta_id)')
+    .eq('id', id)
+    .maybeSingle<FilaEvaluacion>();
+  falla('evaluacion', error);
+  const p = Array.isArray(data?.participante) ? data.participante[0] : data?.participante;
+  if (!data || !p) throw new ErrorGuia(404, ERROR_NO_EXISTE);
+  if (DIMENSIONES.some((d) => data[columnaIni(d) as `ini_${Letra}`] === null)) {
+    throw new ErrorGuia(409, ERROR_SIN_PERFIL, { paso: 'test' });
+  }
+  const inicial = Object.fromEntries(DIMENSIONES.map((d) => [d, data[columnaIni(d) as `ini_${Letra}`]])) as Perfil;
+
+  let carreraActual: Evaluacion['carreraActual'] = null;
+  if (p.grupo === 'uni' && p.carrera_actual_oferta_id) {
+    const o = await db
+      .from('oferta')
+      .select('carrera(nombre, familia_id)')
+      .eq('id', p.carrera_actual_oferta_id)
+      .maybeSingle<{ carrera: { nombre: string; familia_id: string | null } | null }>();
+    falla('oferta', o.error);
+    carreraActual = o.data?.carrera ?? null;
+  }
+  return { estado: data.estado, grupo: p.grupo, inicial, carreraActual };
+}
+
+/** 409 si la evaluación no está en curso. */
+export function exigirEnCurso(ev: Evaluacion) {
+  const cerrada = errorSiNoEnCurso(ev.estado);
+  if (cerrada) throw new ErrorGuia(409, cerrada);
+}
+
+const normalizarSesion = (s: FilaGuiaSesion): FilaGuiaSesion => ({
+  ...s,
+  lugares_estudio: (s.lugares_estudio ?? []).map((x) => x.trim()),
+  carreras_en_mente: Array.isArray(s.carreras_en_mente) ? s.carreras_en_mente : [],
+  presiones: s.presiones ?? [],
+});
+
+/** guia_sesion de la evaluación; la crea si no existe (nueva = true solo para quien la creó). */
+async function obtenerSesion(id: string): Promise<{ sesion: FilaGuiaSesion; nueva: boolean }> {
+  const leida = await db.from('guia_sesion').select('*').eq('evaluacion_id', id).maybeSingle<FilaGuiaSesion>();
+  falla('guia_sesion', leida.error);
+  if (leida.data) return { sesion: normalizarSesion(leida.data), nueva: false };
+  // ignoreDuplicates: si dos pestañas la crean a la vez, solo una recibe la fila (y saluda).
+  const creada = await db
+    .from('guia_sesion')
+    .upsert({ evaluacion_id: id }, { onConflict: 'evaluacion_id', ignoreDuplicates: true })
+    .select('*');
+  falla('guia_sesion · crear', creada.error);
+  if (creada.data?.length) return { sesion: normalizarSesion(creada.data[0] as FilaGuiaSesion), nueva: true };
+  const otra = await db.from('guia_sesion').select('*').eq('evaluacion_id', id).single<FilaGuiaSesion>();
+  falla('guia_sesion', otra.error);
+  return { sesion: normalizarSesion(otra.data!), nueva: false };
+}
+
+async function cargar(id: string, ev?: Evaluacion): Promise<Contexto> {
+  const [evaluacion, famRes, notasRes, geo, cat, perfiles, { sesion, nueva }] = await Promise.all([
+    ev ? Promise.resolve(ev) : leerEvaluacionGuia(id),
+    db.from('familia_carrera').select('id, nombre, descripcion, orden, que_se_hace, cursos_tipicos, donde_se_trabaja, peso_r, peso_i, peso_a, peso_s, peso_e, peso_c'),
+    db.from('nota_alumno').select(COLUMNAS_NOTA).eq('evaluacion_id', id).eq('activa', true).order('created_at'),
+    leerGeo(),
+    leerCatalogo(),
+    leerPerfiles(),
+    obtenerSesion(id),
+  ]);
+  falla('familia_carrera', famRes.error);
+  falla('nota_alumno', notasRes.error);
+  // numeric(3,2) puede llegar como texto.
+  const familias = ((famRes.data ?? []) as (FamiliaGuia & Record<`peso_${Letra}`, number | string>)[]).map((f) => ({
+    ...f,
+    peso_r: Number(f.peso_r),
+    peso_i: Number(f.peso_i),
+    peso_a: Number(f.peso_a),
+    peso_s: Number(f.peso_s),
+    peso_e: Number(f.peso_e),
+    peso_c: Number(f.peso_c),
+  }));
+  const notas = (notasRes.data ?? []) as FilaNota[];
+  const rankingTest = rankingFamilias(evaluacion.inicial, familias);
+  const familiaTop1Test = rankingTest[0]?.id ?? null;
+
+  const lb = lugaresDeBusqueda(sesion);
+  const carrerasTop1EnLugares = familiaTop1Test ? carrerasDeFamilia(cat.lista, familiaTop1Test, lb).en.map((c) => c.id) : [];
+
+  // familia de las carreras en mente que ya no estén en el catálogo visible
+  const faltan = sesion.carreras_en_mente.filter((c) => !cat.porId.has(c));
+  const familiaDeCarrera = { ...cat.familiaDe };
+  const nombresExtra: Record<string, string> = {};
+  const trayectosPromesa = sesion.residencia_provincia && lb.length
+    ? db
+        .from('trayecto')
+        .select('origen_provincia, destino_departamento, km, horas, sin_ruta')
+        .eq('origen_provincia', sesion.residencia_provincia)
+        .in('destino_departamento', lb)
+    : Promise.resolve({ data: [], error: null });
+  const extraPromesa = faltan.length
+    ? db.from('carrera').select('id, nombre, familia_id').in('id', faltan)
+    : Promise.resolve({ data: [], error: null });
+  const [trayRes, extraRes] = await Promise.all([trayectosPromesa, extraPromesa]);
+  falla('trayecto', trayRes.error);
+  falla('carrera', extraRes.error);
+  for (const c of (extraRes.data ?? []) as { id: string; nombre: string; familia_id: string | null }[]) {
+    familiaDeCarrera[c.id] = c.familia_id;
+    nombresExtra[c.id] = c.nombre;
+  }
+  const trayectos: Record<string, Trayecto | null> = Object.fromEntries(lb.map((d) => [d, null]));
+  for (const t of (trayRes.data ?? []) as Trayecto[]) {
+    trayectos[t.destino_departamento] = { ...t, km: t.km == null ? null : Number(t.km), horas: t.horas == null ? null : Number(t.horas) };
+  }
+
+  const agendaSinTarjetas: EstadoAgenda = {
+    fase: sesion.fase_actual,
+    residencia_provincia: sesion.residencia_provincia,
+    lugares_estudio: sesion.lugares_estudio,
+    lugares_no_sabe: sesion.lugares_no_sabe,
+    carreras_en_mente: sesion.carreras_en_mente,
+    no_sabe_carreras: sesion.no_sabe_carreras,
+    presiones: sesion.presiones,
+    foco_actual: sesion.foco_actual,
+    notas,
+    trayectos,
+    familiaDeCarrera,
+    familiaTop1Test,
+    carrerasTop1EnLugares,
+    tarjetas: [],
+    perfiles,
+  };
+
+  // Tarjetas de los focos (propias y de sus familias) y las ya reaccionadas.
+  const focos = focosFase2(agendaSinTarjetas);
+  const familiasFocos = unicos(focos.map((c) => familiaDeCarrera[c]).filter((f): f is string => !!f));
+  const reaccionadas = unicos(notas.filter((n) => n.tipo === 'reaccion' && n.tarjeta_id).map((n) => n.tarjeta_id!));
+  const consultas = [
+    focos.length ? db.from('tarjeta_realidad').select(COLUMNAS_TARJETA).eq('activa', true).in('carrera_id', focos) : null,
+    familiasFocos.length
+      ? db.from('tarjeta_realidad').select(COLUMNAS_TARJETA).eq('activa', true).is('carrera_id', null).in('familia_id', familiasFocos)
+      : null,
+    reaccionadas.length ? db.from('tarjeta_realidad').select(COLUMNAS_TARJETA).in('id', reaccionadas) : null,
+  ];
+  const resultados = await Promise.all(consultas.map((q) => q ?? Promise.resolve({ data: [], error: null })));
+  const porId = new Map<string, FilaTarjeta>();
+  for (const r of resultados) {
+    falla('tarjeta_realidad', r.error);
+    for (const t of (r.data ?? []) as FilaTarjeta[]) porId.set(t.id, t);
+  }
+  const tarjetas = [...porId.values()];
+
+  return {
+    id,
+    ev: evaluacion,
+    sesion,
+    nueva,
+    familias,
+    notas,
+    geo,
+    cat,
+    nombresExtra,
+    trayectos,
+    tarjetas,
+    agenda: { ...agendaSinTarjetas, tarjetas },
+    rankingTest,
+  };
+}
+
+const rankingDe = (ctx: Contexto) =>
+  rankingFinal(ctx.rankingTest, {
+    notas: ctx.notas as NotaPuntaje[],
+    familiaDeCarrera: ctx.agenda.familiaDeCarrera,
+    perfiles: ctx.agenda.perfiles,
+  });
+
+// ---------------------------------------------------------------------
+// Fase 2: datos clave del foco y fuentes de sus tarjetas
+// ---------------------------------------------------------------------
+type FilaHecho = {
+  id: string;
+  atributo_clave: string;
+  valor: unknown;
+  texto_corto: string;
+  url: string | null;
+  fuente_nombre: string;
+};
+type Extras = {
+  datos: LienzoFase2['datos'] | null;
+  /** id de hecho → nombre de la fuente (para las tarjetas del foco). */
+  fuentes: Record<string, string>;
+};
+
+const datoDe = (hechos: FilaHecho[]): DatoClave | null => {
+  if (!hechos.length) return null;
+  return {
+    texto: hechos[0].texto_corto,
+    fuente: unicos(hechos.map((h) => h.fuente_nombre)).join(' · '),
+    url: hechos[0].url,
+    hecho_ids: hechos.map((h) => h.id),
+  };
+};
+
+/** Duración: un solo texto si todas las ofertas coinciden; si no, «de 5 a 7 años». */
+function duracionDe(hechos: FilaHecho[]): DatoClave | null {
+  if (!hechos.length) return null;
+  const textos = unicos(hechos.map((h) => h.texto_corto));
+  const anios = hechos.map((h) => Number(h.valor)).filter((x) => Number.isFinite(x));
+  const texto = textos.length === 1 || !anios.length ? textos[0] : `de ${Math.min(...anios)} a ${Math.max(...anios)} años`;
+  return {
+    texto,
+    fuente: unicos(hechos.map((h) => h.fuente_nombre)).join(' · '),
+    url: hechos.length === 1 ? hechos[0].url : null,
+    hecho_ids: hechos.map((h) => h.id),
+  };
+}
+
+async function cargarExtras(ctx: Contexto): Promise<Extras> {
+  const foco = ctx.sesion.fase_actual >= 2 ? focoVigente(ctx.agenda) : null;
+  if (!foco) return { datos: null, fuentes: {} };
+  const porId = new Map(ctx.tarjetas.map((t) => [t.id, t]));
+  const hechoIds = unicos(tarjetasDelFoco(foco, ctx.agenda).slice(0, 6).flatMap((t) => porId.get(t.id)?.hechos ?? []));
+  const nombresCatalogo = lugaresDeBusqueda(ctx.sesion).map((d) => ctx.geo.nombreCatalogo.get(d)).filter((x): x is string => !!x);
+
+  const [carreraRes, ofertasRes, fuentesRes] = await Promise.all([
+    db
+      .from('v_hechos_vigentes')
+      .select('id, atributo_clave, valor, texto_corto, url, fuente_nombre')
+      .eq('carrera_id', foco)
+      .in('atributo_clave', ['servicio_post_egreso', 'ingreso_egresados']),
+    nombresCatalogo.length
+      ? db.from('v_catalogo').select('oferta_id').eq('carrera_id', foco).in('departamento', nombresCatalogo)
+      : Promise.resolve({ data: [], error: null }),
+    hechoIds.length
+      ? db.from('v_hechos_vigentes').select('id, fuente_nombre').in('id', hechoIds)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+  falla('v_hechos_vigentes', carreraRes.error);
+  falla('v_catalogo', ofertasRes.error);
+  falla('v_hechos_vigentes · fuentes', fuentesRes.error);
+
+  const ofertas = unicos(((ofertasRes.data ?? []) as { oferta_id: string }[]).map((o) => o.oferta_id));
+  const duraciones: FilaHecho[] = [];
+  for (const l of lotes(ofertas)) {
+    const r = await db
+      .from('v_hechos_vigentes')
+      .select('id, atributo_clave, valor, texto_corto, url, fuente_nombre')
+      .eq('atributo_clave', 'duracion_anios')
+      .in('oferta_id', l);
+    falla('v_hechos_vigentes · duración', r.error);
+    duraciones.push(...((r.data ?? []) as FilaHecho[]));
+  }
+  const deCarrera = (carreraRes.data ?? []) as FilaHecho[];
+  return {
+    datos: {
+      duracion: duracionDe(duraciones),
+      despues_de_egresar: datoDe(deCarrera.filter((h) => h.atributo_clave === 'servicio_post_egreso')),
+      ingreso_egresados: datoDe(deCarrera.filter((h) => h.atributo_clave === 'ingreso_egresados')),
+    },
+    fuentes: Object.fromEntries(((fuentesRes.data ?? []) as { id: string; fuente_nombre: string }[]).map((h) => [h.id, h.fuente_nombre])),
+  };
+}
+
+// ---------------------------------------------------------------------
+// Armado del estado
+// ---------------------------------------------------------------------
+const nombreDep = (ctx: Contexto, d: string) => ctx.geo.depPorCodigo.get(d)?.nombre ?? d;
+const nombreCarrera = (ctx: Contexto, c: string) => ctx.cat.porId.get(c)?.nombre ?? ctx.nombresExtra[c] ?? 'Carrera';
+const nombreFamilia = (ctx: Contexto, f: string | null) => (f ? (ctx.familias.find((x) => x.id === f)?.nombre ?? null) : null);
+
+const vistaNota = (n: FilaNota): NotaVista => ({
+  id: n.id,
+  tipo: n.tipo,
+  departamento: n.departamento?.trim() ?? null,
+  carrera_id: n.carrera_id,
+  tarjeta_id: n.tarjeta_id,
+  presion: n.presion,
+  eje: n.eje,
+  valor: n.valor,
+  resumen: n.resumen,
+  cita: n.cita,
+  origen: n.origen,
+  created_at: n.created_at,
+});
+
+function vistaTrayecto(t: Trayecto | null | undefined): TrayectoVista | null {
+  if (!t) return null;
+  return { km: t.km, horas: t.horas, sin_ruta: t.sin_ruta, misma_ciudad: mismaCiudad(t), horas_texto: horasTexto(t), frecuencia: frecuenciaVisitas(t) };
+}
+
+function contextoTextos(ctx: Contexto, extras: Extras): ContextoTextos {
+  const carreras: Record<string, string> = {};
+  for (const c of [...ctx.sesion.carreras_en_mente, ...focosFase2(ctx.agenda)]) carreras[c] = nombreCarrera(ctx, c);
+  const reacciones: Record<string, ValorReaccion> = {};
+  for (const n of ctx.notas) if (n.tipo === 'reaccion' && n.tarjeta_id) reacciones[n.tarjeta_id] = n.valor as ValorReaccion;
+  const prov = ctx.sesion.residencia_provincia ? ctx.geo.provPorCodigo.get(ctx.sesion.residencia_provincia) : undefined;
+  const foco = focoVigente(ctx.agenda);
+  const dato = (d: DatoClave | null | undefined): DatoTexto | null => (d ? { texto: d.texto, fuente: d.fuente } : null);
+  return {
+    provincia: prov?.nombre ?? null,
+    departamentos: Object.fromEntries(ctx.geo.departamentos.map((d) => [d.codigo, { nombre: d.nombre, capital: d.capital }])),
+    trayectos: ctx.trayectos,
+    carreras,
+    tarjetas: Object.fromEntries(ctx.tarjetas.map((t) => [t.id, t.titulo])),
+    reacciones,
+    datosFoco:
+      foco && extras.datos
+        ? {
+            carrera_id: foco,
+            duracion: dato(extras.datos.duracion),
+            servicio: dato(extras.datos.despues_de_egresar),
+            ingreso: dato(extras.datos.ingreso_egresados),
+          }
+        : null,
+  };
+}
+
+const sinOkPendiente = ({ ok, ...o }: Pendiente) => {
+  void ok;
+  return o as Objetivo;
+};
+
+function vistaPendientes(ps: Pendiente[], t: ContextoTextos): PendienteVista[] {
+  const ahora = ps.findIndex((p) => !p.ok);
+  return ps.map((p, i) => {
+    const objetivo = sinOkPendiente(p);
+    return { objetivo, etiqueta: etiquetaPendiente(objetivo, t), estado: p.ok ? 'hecho' : i === ahora ? 'ahora' : 'por_hacer' };
+  });
+}
+
+const vistaAvance = (a: Avance, t: ContextoTextos): AvanceVista => ({
+  ok: a.ok,
+  faltan: a.faltan.map((o) => ({ objetivo: o, etiqueta: etiquetaPendiente(o as Objetivo, t) })),
+});
+
+/** Resumen del cierre provisional (sección 12). */
+function textoCierre(ctx: Contexto, top3: { id: string; nombre: string }[]): string {
+  if (ctx.ev.grupo === 'uni') {
+    const c = ctx.ev.carreraActual;
+    if (c && c.familia_id && top3.some((f) => f.id === c.familia_id)) {
+      return `Tu carrera, ${c.nombre}, está entre tus familias más afines: lo que te gusta hacer encaja con lo que estudias.`;
+    }
+    return 'Tu carrera no salió entre tus primeras familias. Esto es solo una evaluación de intereses, no un juicio sobre tu carrera ni sobre cómo te irá. Si te dio curiosidad, puedes investigar más por tu cuenta. Te dejamos tus resultados.';
+  }
+  const enMente = ctx.sesion.carreras_en_mente.map((c) => nombreCarrera(ctx, c));
+  const inicio = enMente.length ? `Empezaste con ${lista(enMente)}.` : 'Empezaste sin carreras en mente.';
+  return `${inicio} Tu test apuntaba a ${ctx.rankingTest[0]?.nombre ?? 'tu familia más afín'}. Después de conocer la realidad, tus familias más afines son ${lista(top3.map((f) => f.nombre))}.`;
+}
+
+async function leerMensajes(id: string): Promise<MensajeVista[]> {
+  const { data, error } = await db
+    .from('mensaje_guia')
+    .select('id, fase, rol, texto, created_at')
+    .eq('evaluacion_id', id)
+    .order('created_at')
+    .limit(1000);
+  falla('mensaje_guia', error);
+  return (data ?? []) as MensajeVista[];
+}
+
+function armar(ctx: Contexto, extras: Extras, mensajes: MensajeVista[]): EstadoGuia {
+  const { sesion, agenda } = ctx;
+  const t = contextoTextos(ctx, extras);
+  const lb = lugaresDeBusqueda(sesion);
+  const nombres = Object.fromEntries(ctx.geo.departamentos.map((d) => [d.codigo, d.nombre]));
+  const notaDe = (f: (n: FilaNota) => boolean) => {
+    const n = ctx.notas.filter(f).at(-1);
+    return n ? vistaNota(n) : null;
+  };
+  const vistaCarrera = (id: string): CarreraVista => {
+    const c = ctx.cat.porId.get(id);
+    const familia_id = c?.familia_id ?? agenda.familiaDeCarrera[id] ?? null;
+    return {
+      id,
+      nombre: nombreCarrera(ctx, id),
+      familia_id,
+      familia: nombreFamilia(ctx, familia_id),
+      oferta: c ? ofertaEnLugares(c, lb, nombres) : [],
+      en_mente: sesion.carreras_en_mente.includes(id),
+    };
+  };
+
+  const ranking = rankingDe(ctx);
+  const codigo = codigoHolland(ctx.ev.inicial);
+  const prov = sesion.residencia_provincia ? ctx.geo.provPorCodigo.get(sesion.residencia_provincia) : undefined;
+  const depRes = prov ? ctx.geo.depPorCodigo.get(prov.departamento_codigo) : undefined;
+
+  const fase1: FamiliaFase1[] = ctx.rankingTest.map((f, i) => {
+    const { en, otras } = carrerasDeFamilia(ctx.cat.lista, f.id, lb);
+    return {
+      id: f.id,
+      nombre: f.nombre,
+      descripcion: f.descripcion,
+      afinidad: f.afinidad,
+      top: i < 3 ? i + 1 : null,
+      ficha: { que_se_hace: f.que_se_hace, cursos_tipicos: f.cursos_tipicos, donde_se_trabaja: f.donde_se_trabaja },
+      carreras: en.map((c) => vistaCarrera(c.id)),
+      otras_carreras: otras,
+    };
+  });
+
+  const focos = focosFase2(agenda);
+  const foco = focoVigente(agenda);
+  const fase = sesion.fase_actual >= 2 ? 2 : 1;
+
+  let fase2: LienzoFase2 | null = null;
+  if (fase === 2 && foco) {
+    const porId = new Map(ctx.tarjetas.map((x) => [x.id, x]));
+    const familiaFoco = agenda.familiaDeCarrera[foco] ?? null;
+    const fichaFam = ctx.familias.find((f) => f.id === familiaFoco);
+    const tarjetas: TarjetaVista[] = tarjetasDelFoco(foco, agenda)
+      .slice(0, 6)
+      .map((ta, i) => {
+        const fila = porId.get(ta.id)!;
+        const r = notaDe((n) => n.tipo === 'reaccion' && n.tarjeta_id === ta.id);
+        return {
+          id: fila.id,
+          tipo: fila.tipo,
+          titulo: fila.titulo,
+          texto: fila.texto,
+          eje: fila.eje,
+          orden: fila.orden,
+          obligatoria: i < TARJETAS_OBLIGATORIAS,
+          de_familia: fila.carrera_id === null,
+          fuentes: unicos(fila.hechos.map((h) => extras.fuentes[h]).filter((x): x is string => !!x)),
+          reaccion: r,
+          porque: r?.resumen?.trim() ? r.resumen : null,
+        };
+      });
+    const eje = ejeDelFoco(foco, agenda);
+    const vc = vistaCarrera(foco);
+    fase2 = {
+      foco: { ...vc, de_test: !vc.en_mente },
+      pendientes: vistaPendientes(pendientesFoco(foco, agenda), t),
+      progreso: progresoFoco(foco, agenda),
+      datos: extras.datos ?? { duracion: null, despues_de_egresar: null, ingreso_egresados: null },
+      donde: vc.oferta.map((o) => ({ ...o, trayecto: vistaTrayecto(ctx.trayectos[o.departamento]) })),
+      ficha: {
+        que_se_hace: fichaFam?.que_se_hace ?? null,
+        cursos_tipicos: fichaFam?.cursos_tipicos ?? null,
+        donde_se_trabaja: fichaFam?.donde_se_trabaja ?? null,
+      },
+      tarjetas,
+      aviso_tarjetas: tarjetas.length
+        ? null
+        : 'El equipo todavía no redactó tarjetas verificadas para esta carrera. Igual puedes preguntarle a Rumbo.',
+      eje: eje ? { eje, nombre: NOMBRE_EJE[eje], nota: notaDe((n) => n.tipo === 'eje' && n.eje === eje) } : null,
+    };
+  }
+
+  const siguiente = siguientePendiente(agenda);
+  const avance2 = puedeAvanzar(2, agenda);
+  const top3 = ranking.slice(0, 3);
+
+  return {
+    evaluacion_id: ctx.id,
+    grupo: ctx.ev.grupo,
+    fase,
+    fase_max: sesion.fase_max,
+    terminada: !!sesion.terminada_at,
+    perfil: { inicial: ctx.ev.inicial, codigo, nombre: nombrePerfil(codigo) },
+    ranking: ranking.map((f) => ({ id: f.id, nombre: f.nombre, base: f.base, ajuste: f.ajuste, final: f.final })),
+    residencia:
+      prov && depRes
+        ? { provincia: { codigo: prov.codigo, nombre: prov.nombre, capital: prov.capital }, departamento: { codigo: depRes.codigo, nombre: depRes.nombre } }
+        : null,
+    lugares: sesion.lugares_estudio.map((d) => {
+      const dep = ctx.geo.depPorCodigo.get(d);
+      return {
+        codigo: d,
+        nombre: dep?.nombre ?? d,
+        capital: dep?.capital ?? '',
+        trayecto: vistaTrayecto(ctx.trayectos[d]),
+        pide_lejania: pideLejania(ctx.trayectos[d]),
+        nota: notaDe((n) => n.tipo === 'lugar' && n.departamento?.trim() === d),
+      };
+    }),
+    lugares_no_sabe: sesion.lugares_no_sabe,
+    lugares_busqueda: lb.map((d) => ({ codigo: d, nombre: nombreDep(ctx, d) })),
+    carreras_en_mente: sesion.carreras_en_mente.map((c) => ({
+      ...vistaCarrera(c),
+      motivo: notaDe((n) => n.tipo === 'motivo_carrera' && n.carrera_id === c),
+    })),
+    no_sabe_carreras: sesion.no_sabe_carreras,
+    presiones: sesion.presiones,
+    notas: ctx.notas.map(vistaNota),
+    tarjetas_reaccionadas: Object.fromEntries(
+      ctx.notas
+        .filter((n) => n.tipo === 'reaccion' && n.tarjeta_id)
+        .map((n) => [n.tarjeta_id!, { titulo: t.tarjetas[n.tarjeta_id!] ?? '', carrera_id: n.carrera_id }]),
+    ),
+    focos: focos.map((c) => {
+      const progreso = progresoFoco(c, agenda);
+      return {
+        carrera_id: c,
+        nombre: nombreCarrera(ctx, c),
+        de_test: !sesion.carreras_en_mente.includes(c),
+        progreso,
+        completo: progreso.hechos === progreso.total,
+      };
+    }),
+    foco_actual: foco,
+    lienzo: { fase1: { familias: fase1 }, fase2 },
+    pendientes:
+      fase === 1 ? vistaPendientes(pendientesFase1(agenda), t) : foco ? vistaPendientes(pendientesFoco(foco, agenda), t) : [],
+    siguiente: {
+      objetivo: siguiente,
+      etiqueta: etiquetaPendiente(siguiente, t),
+      pregunta: preguntaDe(siguiente, t),
+      sugerencias: sugerenciasDe(siguiente, t).map(({ id, texto }) => ({ id, texto })),
+    },
+    avance: { fase1: vistaAvance(puedeAvanzar(1, agenda), t), fase2: vistaAvance(avance2, t) },
+    cierre: (fase === 2 && avance2.ok) || sesion.terminada_at ? { texto: textoCierre(ctx, top3) } : null,
+    mensajes,
+    nota_osm: NOTA_OSM,
+  };
+}
+
+// ---------------------------------------------------------------------
+// Mensajes y notas
+// ---------------------------------------------------------------------
+async function registrar(
+  ctx: Contexto,
+  rol: RolMensaje,
+  texto: string,
+  extra: { fase?: number; accion?: Record<string, unknown>; objetivo_turno?: Objetivo | null } = {},
+): Promise<string> {
+  const { data, error } = await db
+    .from('mensaje_guia')
+    .insert({
+      evaluacion_id: ctx.id,
+      fase: Math.min(Math.max(extra.fase ?? ctx.sesion.fase_actual, 1), 5),
+      rol,
+      texto,
+      accion: extra.accion ?? null,
+      objetivo_turno: extra.objetivo_turno ?? null,
+    })
+    .select('id')
+    .single<{ id: string }>();
+  falla('mensaje_guia', error);
+  return data!.id;
+}
+
+type NotaNueva = Partial<Omit<FilaNota, 'id' | 'activa' | 'created_at'>> & { tipo: FilaNota['tipo']; origen: FilaNota['origen'] };
+
+/**
+ * Guarda una nota activa nueva. Si hay una previa, la desactiva primero (índice
+ * uq_nota_activa) y la nueva queda con reemplaza_a. Sin transacciones: si el insert
+ * falla, la previa se reactiva.
+ */
+async function guardarNota(ctx: Contexto, nueva: NotaNueva, previa: FilaNota | null, mensajeId: string) {
+  if (previa) {
+    const { error } = await db.from('nota_alumno').update({ activa: false }).eq('id', previa.id).eq('activa', true);
+    falla('nota_alumno · desactivar', error);
+  }
+  const { error } = await db.from('nota_alumno').insert({
+    departamento: null,
+    carrera_id: null,
+    tarjeta_id: null,
+    presion: null,
+    eje: null,
+    valor: null,
+    resumen: null,
+    cita: null,
+    ...nueva,
+    evaluacion_id: ctx.id,
+    reemplaza_a: previa?.id ?? null,
+    mensaje_id: mensajeId,
+  });
+  if (error) {
+    if (previa) await db.from('nota_alumno').update({ activa: true }).eq('id', previa.id);
+    throw new Error(`nota_alumno: ${error.message}`);
+  }
+}
+
+async function desactivar(ids: string[]) {
+  if (!ids.length) return;
+  const { error } = await db.from('nota_alumno').update({ activa: false }).in('id', ids);
+  falla('nota_alumno · desactivar', error);
+}
+
+async function actualizarSesion(ctx: Contexto, cambios: Partial<FilaGuiaSesion>) {
+  const { error } = await db.from('guia_sesion').update(cambios).eq('evaluacion_id', ctx.id);
+  falla('guia_sesion', error);
+}
+
+// ---------------------------------------------------------------------
+// API pública
+// ---------------------------------------------------------------------
+/** Primer GET: saludo y primera pregunta (texto de respaldo, sin IA). */
+async function saludar(ctx: Contexto, extras: Extras) {
+  const top3 = ctx.rankingTest.slice(0, 3).map((f) => f.nombre);
+  for (const texto of saludoInicial(codigoHolland(ctx.ev.inicial), top3)) await registrar(ctx, 'ia', texto);
+  const obj = siguientePendiente(ctx.agenda);
+  await registrar(ctx, 'ia', preguntaDe(obj, contextoTextos(ctx, extras)), { objetivo_turno: obj });
+}
+
+/** GET /api/guia/estado: crea la sesión si no existe y devuelve el estado completo. */
+export async function estadoGuia(id: string): Promise<EstadoGuia> {
+  const ev = await leerEvaluacionGuia(id);
+  exigirEnCurso(ev);
+  const ctx = await cargar(id, ev);
+  const extras = await cargarExtras(ctx);
+  if (ctx.nueva) await saludar(ctx, extras);
+  return armar(ctx, extras, await leerMensajes(id));
+}
+
+/** GET /api/guia/carreras?q=: buscador nacional con la oferta en los lugares del alumno. */
+export async function buscarCarrerasGuia(id: string, q: string): Promise<CarreraVista[]> {
+  const ev = await leerEvaluacionGuia(id);
+  exigirEnCurso(ev);
+  const [geo, cat, s, fam] = await Promise.all([
+    leerGeo(),
+    leerCatalogo(),
+    db.from('guia_sesion').select('residencia_provincia, lugares_estudio, carreras_en_mente').eq('evaluacion_id', id).maybeSingle(),
+    db.from('familia_carrera').select('id, nombre'),
+  ]);
+  falla('guia_sesion', s.error);
+  falla('familia_carrera', fam.error);
+  const sesion = (s.data ?? { residencia_provincia: null, lugares_estudio: [], carreras_en_mente: [] }) as Pick<
+    FilaGuiaSesion,
+    'residencia_provincia' | 'lugares_estudio' | 'carreras_en_mente'
+  >;
+  const lb = lugaresDeBusqueda({ residencia_provincia: sesion.residencia_provincia, lugares_estudio: (sesion.lugares_estudio ?? []).map((x) => x.trim()) });
+  const nombres = Object.fromEntries(geo.departamentos.map((d) => [d.codigo, d.nombre]));
+  const familias = new Map(((fam.data ?? []) as { id: string; nombre: string }[]).map((f) => [f.id, f.nombre]));
+  const enMente = Array.isArray(sesion.carreras_en_mente) ? sesion.carreras_en_mente : [];
+  return buscarCarreras(cat.lista, q, lb).map((c) => ({
+    id: c.id,
+    nombre: c.nombre,
+    familia_id: c.familia_id,
+    familia: c.familia_id ? (familias.get(c.familia_id) ?? null) : null,
+    oferta: ofertaEnLugares(c, lb, nombres),
+    en_mente: enMente.includes(c.id),
+  }));
+}
+
+type Efectos = { mensajesIa: string[]; preguntarDeNuevo: boolean; redirigir?: string };
+
+const clave = (o: Objetivo) => JSON.stringify(o);
+
+/** POST /api/guia/accion: aplica la acción, deja los mensajes y devuelve el estado completo. */
+export async function ejecutarAccion(id: string, accion: Accion): Promise<EstadoGuia> {
+  const ev = await leerEvaluacionGuia(id);
+  exigirEnCurso(ev);
+  const antes = await cargar(id, ev);
+  if (antes.sesion.terminada_at) throw new ErrorGuia(409, ERROR_GUIA_TERMINADA);
+  const extrasAntes = await cargarExtras(antes);
+  if (antes.nueva) await saludar(antes, extrasAntes);
+  const objAntes = siguientePendiente(antes.agenda);
+  const efectos: Efectos = { mensajesIa: [], preguntarDeNuevo: false };
+
+  await aplicar(antes, extrasAntes, accion, efectos);
+
+  const despues = await cargar(id, ev);
+  const extras = await cargarExtras(despues);
+
+  // Eventos de ranking («Salud −8») por cada familia cuyo ajuste cambió.
+  const previo = new Map(rankingDe(antes).map((f) => [f.id, f.ajuste]));
+  for (const f of rankingDe(despues)) {
+    const dif = f.ajuste - (previo.get(f.id) ?? 0);
+    if (dif) await registrar(despues, 'sistema', `${f.nombre} ${dif > 0 ? '+' : '−'}${Math.abs(dif)}`);
+  }
+  for (const texto of efectos.mensajesIa) await registrar(despues, 'ia', texto);
+
+  // Si cambió lo que toca preguntar, Rumbo lo pregunta (texto de respaldo mientras no haya IA).
+  const objDespues = siguientePendiente(despues.agenda);
+  const cambioFase = despues.sesion.fase_actual !== antes.sesion.fase_actual;
+  if (!despues.sesion.terminada_at && (efectos.preguntarDeNuevo || cambioFase || clave(objDespues) !== clave(objAntes))) {
+    await registrar(despues, 'ia', preguntaDe(objDespues, contextoTextos(despues, extras)), { objetivo_turno: objDespues });
+  }
+
+  const estado = armar(despues, extras, await leerMensajes(id));
+  return efectos.redirigir ? { ...estado, redirigir: efectos.redirigir } : estado;
+}
+
+const faltanError = (mensaje: string, a: Avance, t: ContextoTextos) => new ErrorGuia(400, mensaje, { faltan: vistaAvance(a, t).faltan });
+
+async function aplicar(ctx: Contexto, extras: Extras, a: Accion, ef: Efectos): Promise<void> {
+  const { sesion, agenda } = ctx;
+  const evento = (texto: string, fase?: number) => registrar(ctx, 'sistema', texto, { accion: a as unknown as Record<string, unknown>, fase });
+  const activasDe = (f: (n: FilaNota) => boolean) => ctx.notas.filter(f);
+
+  switch (a.tipo) {
+    case 'residencia': {
+      const prov = ctx.geo.provPorCodigo.get(a.provincia);
+      if (!prov) throw new ErrorGuia(404, 'No encontramos esa provincia.');
+      const cambia = sesion.residencia_provincia !== a.provincia;
+      await actualizarSesion(ctx, { residencia_provincia: a.provincia });
+      // Con otra residencia cambian todos los trayectos: lo que dijo de la lejanía ya no aplica.
+      if (cambia) await desactivar(activasDe((n) => n.tipo === 'lugar').map((n) => n.id));
+      await evento(`Vives en ${prov.nombre}, ${nombreDep(ctx, prov.departamento_codigo)}`);
+      return;
+    }
+    case 'agregar_lugar': {
+      const dep = ctx.geo.depPorCodigo.get(a.departamento);
+      if (!dep) throw new ErrorGuia(404, 'No encontramos ese departamento.');
+      if (!sesion.residencia_provincia) throw new ErrorGuia(400, 'Primero indica en qué departamento y provincia vive tu familia.');
+      if (sesion.lugares_estudio.includes(a.departamento)) throw new ErrorGuia(400, `${dep.nombre} ya está entre tus lugares.`);
+      if (sesion.lugares_estudio.length >= MAX_LUGARES) {
+        throw new ErrorGuia(400, `Puedes elegir hasta ${MAX_LUGARES} lugares. Quita uno para añadir otro.`);
+      }
+      // El check lugares_o_no_sabe exige apagar «Todavía no sé» en la misma operación.
+      await actualizarSesion(ctx, { lugares_estudio: [...sesion.lugares_estudio, a.departamento], lugares_no_sabe: false });
+      await evento(`Añadiste ${dep.nombre} a tus lugares`);
+      return;
+    }
+    case 'quitar_lugar': {
+      if (!sesion.lugares_estudio.includes(a.departamento)) {
+        throw new ErrorGuia(400, `${nombreDep(ctx, a.departamento)} no está entre tus lugares.`);
+      }
+      await actualizarSesion(ctx, { lugares_estudio: sesion.lugares_estudio.filter((d) => d !== a.departamento) });
+      await desactivar(activasDe((n) => n.tipo === 'lugar' && n.departamento?.trim() === a.departamento).map((n) => n.id));
+      await evento(`Quitaste ${nombreDep(ctx, a.departamento)} de tus lugares`);
+      return;
+    }
+    case 'lugares_no_sabe': {
+      if (a.valor && sesion.lugares_estudio.length) {
+        throw new ErrorGuia(400, 'Para marcar «Todavía no sé», primero quita los lugares que ya elegiste.');
+      }
+      await actualizarSesion(ctx, { lugares_no_sabe: a.valor });
+      const res = ctx.sesion.residencia_provincia ? ctx.geo.provPorCodigo.get(ctx.sesion.residencia_provincia) : undefined;
+      await evento(a.valor ? 'Todavía no sabes dónde estudiarías' : 'Quitaste «Todavía no sé» de tus lugares');
+      if (a.valor && res) {
+        ef.mensajesIa.push(
+          `Está bien. Por ahora te muestro carreras de ${nombreDep(ctx, res.departamento_codigo)}. Puedes añadir lugares cuando quieras.`,
+        );
+      }
+      return;
+    }
+    case 'agregar_carrera': {
+      const c = ctx.cat.porId.get(a.carrera_id);
+      if (!c) throw new ErrorGuia(404, 'No encontramos esa carrera en el catálogo.');
+      if (sesion.carreras_en_mente.includes(c.id)) throw new ErrorGuia(400, `${c.nombre} ya está entre tus carreras.`);
+      if (sesion.carreras_en_mente.length >= MAX_CARRERAS_EN_MENTE) {
+        throw new ErrorGuia(400, `Puedes tener hasta ${MAX_CARRERAS_EN_MENTE} carreras en mente. Quita una para añadir otra.`);
+      }
+      // El check carreras_o_no_sabe exige apagar «Todavía no sé» en la misma operación.
+      await actualizarSesion(ctx, { carreras_en_mente: [...sesion.carreras_en_mente, c.id], no_sabe_carreras: false });
+      await evento(`Añadiste ${c.nombre} a tus carreras`);
+      return;
+    }
+    case 'quitar_carrera': {
+      if (!sesion.carreras_en_mente.includes(a.carrera_id)) {
+        throw new ErrorGuia(400, `${nombreCarrera(ctx, a.carrera_id)} no está entre tus carreras.`);
+      }
+      const restantes = sesion.carreras_en_mente.filter((c) => c !== a.carrera_id);
+      await actualizarSesion(ctx, {
+        carreras_en_mente: restantes,
+        ...(sesion.foco_actual === a.carrera_id ? { foco_actual: null } : {}),
+      });
+      // Sus notas: el motivo y las reacciones hechas desde esta carrera, salvo las de
+      // tarjetas que sigue mostrando otro foco (una tarjeta de familia compartida).
+      const nuevoEstado: EstadoAgenda = { ...agenda, carreras_en_mente: restantes };
+      const siguenVisibles = new Set(focosFase2(nuevoEstado).flatMap((f) => tarjetasDelFoco(f, nuevoEstado).slice(0, 6).map((t) => t.id)));
+      await desactivar(
+        activasDe(
+          (n) =>
+            n.carrera_id === a.carrera_id &&
+            (n.tipo === 'motivo_carrera' || (n.tipo === 'reaccion' && !siguenVisibles.has(n.tarjeta_id ?? ''))),
+        ).map((n) => n.id),
+      );
+      await evento(`Quitaste ${nombreCarrera(ctx, a.carrera_id)} de tus carreras`);
+      return;
+    }
+    case 'no_sabe_carreras': {
+      if (a.valor && sesion.carreras_en_mente.length) {
+        throw new ErrorGuia(400, 'Para marcar «Todavía no sé», primero quita las carreras que ya elegiste.');
+      }
+      await actualizarSesion(ctx, { no_sabe_carreras: a.valor });
+      await evento(a.valor ? 'Todavía no sabes qué carreras te interesan' : 'Quitaste «Todavía no sé» de tus carreras');
+      if (a.valor) {
+        ef.mensajesIa.push('No pasa nada. Mira las familias más afines y añade una o dos que te den curiosidad; no es un compromiso.');
+      }
+      return;
+    }
+    case 'presiones': {
+      const quitadas = sesion.presiones.filter((p) => !a.lista.includes(p));
+      await actualizarSesion(ctx, { presiones: a.lista });
+      await desactivar(activasDe((n) => n.tipo === 'presion' && ((quitadas as string[]).includes(n.presion ?? "") || a.lista.includes('nada'))).map((n) => n.id));
+      const conNota = a.lista.filter((p) => p !== 'nada');
+      await evento(
+        a.lista.includes('nada')
+          ? 'Marcaste que nada en especial te presiona'
+          : conNota.length
+            ? `Te presiona: ${lista(conNota.map((p) => ETIQUETA_PRESION[p].toLocaleLowerCase('es')))}`
+            : 'Quitaste lo que te presionaba',
+      );
+      return;
+    }
+    case 'cambiar_foco': {
+      if (!focosFase2(agenda).includes(a.carrera_id)) throw new ErrorGuia(400, 'Esa carrera no está entre las que revisas en la fase 2.');
+      await actualizarSesion(ctx, { foco_actual: a.carrera_id });
+      await evento(`Ahora ves ${nombreCarrera(ctx, a.carrera_id)}`);
+      return;
+    }
+    case 'reaccion': {
+      if (!(VALORES_REACCION as readonly string[]).includes(a.valor)) {
+        throw new ErrorGuia(400, 'Elige una reacción: me entusiasma, lo aceptaría o me desanimaría.');
+      }
+      // Se acepta cualquiera de las 6 tarjetas del foco (las opcionales también suman al puntaje).
+      const focos = focosFase2(agenda).filter((f) => tarjetasDelFoco(f, agenda).slice(0, 6).some((t) => t.id === a.tarjeta_id));
+      if (!focos.length) throw new ErrorGuia(404, 'Esa tarjeta no está entre las de tus carreras.');
+      if (a.carrera_id && !focos.includes(a.carrera_id)) throw new ErrorGuia(400, 'Esa tarjeta no es de esa carrera.');
+      const vigente = focoVigente(agenda);
+      const carrera = a.carrera_id ?? (vigente && focos.includes(vigente) ? vigente : focos[0]);
+      const titulo = ctx.tarjetas.find((t) => t.id === a.tarjeta_id)?.titulo ?? '';
+      const previa = activasDe((n) => n.tipo === 'reaccion' && n.tarjeta_id === a.tarjeta_id).at(-1) ?? null;
+      const msg = await evento(`Reaccionaste a «${titulo}»: ${ETIQUETA_REACCION[a.valor as ValorReaccion]}`);
+      // Con la misma reacción no hay versión nueva; con otra, el porqué se vuelve a preguntar.
+      if (!previa || previa.valor !== a.valor) {
+        await guardarNota(ctx, { tipo: 'reaccion', tarjeta_id: a.tarjeta_id, carrera_id: carrera, valor: a.valor, origen: 'ia' }, previa, msg);
+      }
+      if (sesion.foco_actual !== carrera && sesion.fase_actual >= 2) await actualizarSesion(ctx, { foco_actual: carrera });
+      return;
+    }
+    case 'editar_nota': {
+      const n = ctx.notas.find((x) => x.id === a.nota_id);
+      if (!n) {
+        const { data, error } = await db.from('nota_alumno').select('id, activa').eq('id', a.nota_id).eq('evaluacion_id', ctx.id).maybeSingle();
+        falla('nota_alumno', error);
+        if (data) throw new ErrorGuia(409, 'Esa nota ya fue reemplazada por otra versión. Recarga para ver la actual.');
+        throw new ErrorGuia(404, 'No encontramos esa nota.');
+      }
+      let valor = n.valor;
+      if (a.valor !== undefined) {
+        const permitidos: readonly string[] | null =
+          n.tipo === 'lugar' ? VALORES_LUGAR : n.tipo === 'reaccion' ? VALORES_REACCION : n.tipo === 'eje' ? VALORES_EJE[n.eje as Eje] : null;
+        if (!permitidos) throw new ErrorGuia(400, 'Esta nota no tiene un valor que cambiar; solo puedes corregir el texto.');
+        if (!permitidos.includes(a.valor)) throw new ErrorGuia(400, `El valor debe ser uno de: ${permitidos.join(', ')}.`);
+        valor = a.valor;
+      }
+      const resumen = a.resumen ?? n.resumen;
+      if (resumen === n.resumen && valor === n.valor) throw new ErrorGuia(400, 'No cambiaste nada en la nota.');
+      const msg = await evento('Corregiste lo que entendió Rumbo');
+      await guardarNota(
+        ctx,
+        {
+          tipo: n.tipo,
+          departamento: n.departamento?.trim() ?? null,
+          carrera_id: n.carrera_id,
+          tarjeta_id: n.tarjeta_id,
+          presion: n.presion,
+          eje: n.eje,
+          valor,
+          resumen,
+          cita: n.cita,
+          origen: 'participante',
+        },
+        n,
+        msg,
+      );
+      return;
+    }
+    case 'sugerencia': {
+      const objetivo = siguientePendiente(agenda);
+      const t = contextoTextos(ctx, extras);
+      const s = sugerenciasDe(objetivo, t).find((x) => x.id === a.id);
+      if (!s) throw new ErrorGuia(409, 'Esa sugerencia ya no corresponde a lo que toca ahora. Mira la pregunta más reciente.');
+      await registrar(ctx, 'participante', s.texto, { accion: a as unknown as Record<string, unknown>, objetivo_turno: objetivo });
+
+      if (s.efecto.tipo === 'pregunta') {
+        ef.mensajesIa.push(s.efecto.respuesta);
+        ef.preguntarDeNuevo = true;
+        return;
+      }
+      if (s.efecto.tipo === 'accion') {
+        const delegada: Accion | null =
+          s.efecto.accion === 'lugares_no_sabe'
+            ? { tipo: 'lugares_no_sabe', valor: true }
+            : s.efecto.accion === 'no_sabe_carreras'
+              ? { tipo: 'no_sabe_carreras', valor: true }
+              : s.efecto.accion === 'ir_fase_2'
+                ? { tipo: 'ir_fase', fase: 2 }
+                : s.efecto.accion === 'terminar'
+                  ? { tipo: 'terminar' }
+                  : objetivo.tipo === 'otro_foco'
+                    ? { tipo: 'cambiar_foco', carrera_id: objetivo.carrera_id }
+                    : null;
+        if (!delegada) throw new Error(`sugerencia ${s.id} sin acción para ${objetivo.tipo}`);
+        await aplicar(ctx, extras, delegada, ef);
+        return;
+      }
+
+      // Responde el pendiente: la nota lleva el resumen y el valor fijos de la sugerencia (origen 'ia').
+      const { resumen, valor } = s.efecto;
+      const base = { resumen, cita: s.texto, origen: 'ia' as const };
+      switch (objetivo.tipo) {
+        case 'lejania': {
+          const previa = activasDe((n) => n.tipo === 'lugar' && n.departamento?.trim() === objetivo.departamento).at(-1) ?? null;
+          const msg = await evento(`Anotado en ${nombreDep(ctx, objetivo.departamento)}: cómo te sientes con la distancia`);
+          await guardarNota(ctx, { ...base, tipo: 'lugar', departamento: objetivo.departamento, valor }, previa, msg);
+          if (valor === 'no_me_iria') {
+            ef.mensajesIa.push(
+              `Entendido. Si quieres, quita ${nombreDep(ctx, objetivo.departamento)} de tus lugares; también puedes dejarlo para comparar.`,
+            );
+          }
+          return;
+        }
+        case 'motivo': {
+          const previa = activasDe((n) => n.tipo === 'motivo_carrera' && n.carrera_id === objetivo.carrera_id).at(-1) ?? null;
+          const msg = await evento(`Anotado: por qué ${nombreCarrera(ctx, objetivo.carrera_id)}`);
+          await guardarNota(ctx, { ...base, tipo: 'motivo_carrera', carrera_id: objetivo.carrera_id }, previa, msg);
+          return;
+        }
+        case 'presion': {
+          const previa = activasDe((n) => n.tipo === 'presion' && n.presion === objetivo.presion).at(-1) ?? null;
+          const msg = await evento(`Anotado en «Lo que te presiona»: ${ETIQUETA_PRESION[objetivo.presion].toLocaleLowerCase('es')}`);
+          await guardarNota(ctx, { ...base, tipo: 'presion', presion: objetivo.presion }, previa, msg);
+          return;
+        }
+        case 'porque': {
+          const previa = activasDe((n) => n.tipo === 'reaccion' && n.tarjeta_id === objetivo.tarjeta_id).at(-1);
+          if (!previa) throw new ErrorGuia(409, 'Primero elige una reacción en la tarjeta.');
+          const msg = await evento(`Anotado tu porqué de «${t.tarjetas[objetivo.tarjeta_id] ?? ''}»`);
+          // El porqué es una versión nueva de la nota reaccion, con el mismo valor.
+          await guardarNota(
+            ctx,
+            { ...base, tipo: 'reaccion', tarjeta_id: previa.tarjeta_id, carrera_id: previa.carrera_id, valor: previa.valor },
+            previa,
+            msg,
+          );
+          return;
+        }
+        case 'eje': {
+          const previa = activasDe((n) => n.tipo === 'eje' && n.eje === objetivo.eje).at(-1) ?? null;
+          const msg = await evento(`Anotado en «Lo que te importa»: ${NOMBRE_EJE[objetivo.eje].toLocaleLowerCase('es')}`);
+          await guardarNota(ctx, { ...base, tipo: 'eje', eje: objetivo.eje, valor }, previa, msg);
+          return;
+        }
+        default:
+          throw new Error(`sugerencia ${s.id} con nota para ${objetivo.tipo}`);
+      }
+    }
+    case 'ir_fase': {
+      const t = contextoTextos(ctx, extras);
+      if (a.fase === 2) {
+        const avance = puedeAvanzar(1, agenda);
+        if (!avance.ok) throw faltanError('Antes de avanzar, completemos lo pendiente de esta fase.', avance, t);
+        const primeraVez = sesion.fase_max < 2;
+        await actualizarSesion(ctx, { fase_actual: 2, fase_max: Math.max(sesion.fase_max, 2) });
+        await evento('Pasaste a la fase 2 · Conoce la realidad', 2);
+        if (primeraVez) {
+          const primero = focosFase2({ ...agenda, fase: 2 })[0];
+          ef.mensajesIa.push(inicioFase2(primero ? nombreCarrera(ctx, primero) : null));
+        }
+      } else {
+        await actualizarSesion(ctx, { fase_actual: 1 });
+        await evento('Volviste a la fase 1 · Punto de partida', 1);
+      }
+      return;
+    }
+    case 'terminar': {
+      const t = contextoTextos(ctx, extras);
+      if (sesion.fase_actual < 2) {
+        throw faltanError('Primero pasa a la fase 2 · Conoce la realidad.', puedeAvanzar(1, agenda), t);
+      }
+      const avance = puedeAvanzar(2, agenda);
+      if (!avance.ok) throw faltanError('Antes de terminar, completemos lo pendiente de tus carreras.', avance, t);
+      const { data, error } = await db
+        .from('guia_sesion')
+        .update({ terminada_at: new Date().toISOString() })
+        .eq('evaluacion_id', ctx.id)
+        .is('terminada_at', null)
+        .select('evaluacion_id');
+      falla('guia_sesion', error);
+      if (!data?.length) throw new ErrorGuia(409, ERROR_GUIA_TERMINADA);
+      await evento('Terminaste la guía');
+      ef.redirigir = DESTINO_ENCUESTA;
+      return;
+    }
+  }
+}

@@ -1,0 +1,112 @@
+// Validación del cuerpo de POST /api/guia/accion (HU10, sección 11 de docs/guia-ia.md).
+// Solo revisa la forma; lo que depende de la base (que el lugar exista, que la nota sea
+// del alumno, el máximo de lugares…) lo revisa guia-servidor.ts. Sin dependencias de
+// servidor; imports relativos con .ts para los tests de Node.
+import { MAX_RESUMEN_NOTA, PRESIONES, type Presion } from "./guia-tipos.ts";
+
+export type Accion =
+  | { tipo: "residencia"; provincia: string }
+  | { tipo: "agregar_lugar"; departamento: string }
+  | { tipo: "quitar_lugar"; departamento: string }
+  | { tipo: "lugares_no_sabe"; valor: boolean }
+  | { tipo: "agregar_carrera"; carrera_id: string }
+  | { tipo: "quitar_carrera"; carrera_id: string }
+  | { tipo: "no_sabe_carreras"; valor: boolean }
+  | { tipo: "presiones"; lista: Presion[] }
+  | { tipo: "cambiar_foco"; carrera_id: string }
+  | { tipo: "reaccion"; tarjeta_id: string; valor: string; carrera_id?: string }
+  | { tipo: "editar_nota"; nota_id: string; resumen?: string; valor?: string }
+  | { tipo: "sugerencia"; id: string }
+  | { tipo: "ir_fase"; fase: 1 | 2 }
+  | { tipo: "terminar" };
+
+export const TIPOS_ACCION = [
+  "residencia",
+  "agregar_lugar",
+  "quitar_lugar",
+  "lugares_no_sabe",
+  "agregar_carrera",
+  "quitar_carrera",
+  "no_sabe_carreras",
+  "presiones",
+  "cambiar_foco",
+  "reaccion",
+  "editar_nota",
+  "sugerencia",
+  "ir_fase",
+  "terminar",
+] as const satisfies readonly Accion["tipo"][];
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const esUuid = (x: unknown): x is string => typeof x === "string" && UUID.test(x);
+const esDepartamento = (x: unknown): x is string => typeof x === "string" && /^[0-9]{2}$/.test(x);
+const esProvincia = (x: unknown): x is string => typeof x === "string" && /^[0-9]{4}$/.test(x);
+
+type Resultado = { error: string } | { evaluacion_id: string; accion: Accion };
+
+/** Valida { evaluacion_id, tipo, … }. Devuelve el error en español o la acción limpia. */
+export function validarAccion(cuerpo: unknown): Resultado {
+  if (typeof cuerpo !== "object" || cuerpo === null || Array.isArray(cuerpo)) return { error: "La solicitud no es válida." };
+  const b = cuerpo as Record<string, unknown>;
+  if (!esUuid(b.evaluacion_id)) return { error: "Falta el identificador de tu evaluación o no es válido." };
+  const ok = (accion: Accion): Resultado => ({ evaluacion_id: b.evaluacion_id as string, accion });
+
+  switch (b.tipo) {
+    case "residencia":
+      if (!esProvincia(b.provincia)) return { error: "Elige la provincia donde vive tu familia." };
+      return ok({ tipo: "residencia", provincia: b.provincia });
+    case "agregar_lugar":
+    case "quitar_lugar":
+      if (!esDepartamento(b.departamento)) return { error: "Elige un departamento válido." };
+      return ok({ tipo: b.tipo, departamento: b.departamento });
+    case "lugares_no_sabe":
+    case "no_sabe_carreras":
+      if (b.valor !== undefined && typeof b.valor !== "boolean") return { error: "El valor debe ser verdadero o falso." };
+      return ok({ tipo: b.tipo, valor: b.valor ?? true });
+    case "agregar_carrera":
+    case "quitar_carrera":
+    case "cambiar_foco":
+      if (!esUuid(b.carrera_id)) return { error: "Elige una carrera válida." };
+      return ok({ tipo: b.tipo, carrera_id: b.carrera_id });
+    case "presiones": {
+      if (!Array.isArray(b.lista) || !b.lista.every((x) => typeof x === "string" && (PRESIONES as readonly string[]).includes(x))) {
+        return { error: "Las presiones deben ser una lista con: familia, puntaje, dinero, amigos o nada." };
+      }
+      const lista = [...new Set(b.lista as Presion[])];
+      if (lista.includes("nada") && lista.length > 1) return { error: "«Nada en especial» no se puede marcar junto con otras presiones." };
+      return ok({ tipo: "presiones", lista });
+    }
+    case "reaccion":
+      if (!esUuid(b.tarjeta_id)) return { error: "La tarjeta no es válida." };
+      if (typeof b.valor !== "string") return { error: "Elige una reacción: me entusiasma, lo aceptaría o me desanimaría." };
+      if (b.carrera_id !== undefined && !esUuid(b.carrera_id)) return { error: "La carrera no es válida." };
+      return ok({ tipo: "reaccion", tarjeta_id: b.tarjeta_id, valor: b.valor, ...(b.carrera_id ? { carrera_id: b.carrera_id as string } : {}) });
+    case "editar_nota": {
+      if (!esUuid(b.nota_id)) return { error: "La nota no es válida." };
+      if (b.resumen === undefined && b.valor === undefined) return { error: "Indica el texto o el valor nuevo de la nota." };
+      if (b.resumen !== undefined && typeof b.resumen !== "string") return { error: "El texto de la nota no es válido." };
+      if (b.valor !== undefined && typeof b.valor !== "string") return { error: "El valor de la nota no es válido." };
+      const resumen = typeof b.resumen === "string" ? b.resumen.trim().replace(/\s+/g, " ") : undefined;
+      if (resumen !== undefined && !resumen) return { error: "El texto de la nota no puede quedar vacío." };
+      if (resumen !== undefined && resumen.length > MAX_RESUMEN_NOTA) {
+        return { error: `El texto de la nota puede tener hasta ${MAX_RESUMEN_NOTA} caracteres.` };
+      }
+      return ok({
+        tipo: "editar_nota",
+        nota_id: b.nota_id,
+        ...(resumen !== undefined ? { resumen } : {}),
+        ...(typeof b.valor === "string" ? { valor: b.valor } : {}),
+      });
+    }
+    case "sugerencia":
+      if (typeof b.id !== "string" || !/^[a-z0-9_]{1,40}$/.test(b.id)) return { error: "La sugerencia no es válida." };
+      return ok({ tipo: "sugerencia", id: b.id });
+    case "ir_fase":
+      if (b.fase !== 1 && b.fase !== 2) return { error: "Por ahora la guía solo tiene las fases 1 y 2." };
+      return ok({ tipo: "ir_fase", fase: b.fase });
+    case "terminar":
+      return ok({ tipo: "terminar" });
+    default:
+      return { error: `Acción desconocida. Usa una de: ${TIPOS_ACCION.join(", ")}.` };
+  }
+}

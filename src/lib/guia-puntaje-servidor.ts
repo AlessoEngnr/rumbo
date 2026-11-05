@@ -8,27 +8,39 @@ import type { Perfil } from '@/lib/test';
 
 type FilaPerfil = { familia_id: string | null; atributo_clave: string; valor: unknown };
 
+/** Perfil de estilo de vida de cada familia (hechos perfil_* vigentes). Lanza si falla la consulta. */
+export async function leerPerfiles(): Promise<Record<string, PerfilFamilia>> {
+  const { data, error } = await db
+    .from('v_hechos_vigentes')
+    .select('familia_id, atributo_clave, valor')
+    .eq('entidad_tipo', 'familia')
+    .in('atributo_clave', EJES.map((e) => `perfil_${e}`));
+  if (error) throw new Error(error.message);
+  const perfiles: Record<string, PerfilFamilia> = {};
+  for (const h of (data ?? []) as FilaPerfil[]) {
+    if (!h.familia_id || typeof h.valor !== 'string') continue;
+    const eje = h.atributo_clave.slice('perfil_'.length) as Eje;
+    (perfiles[h.familia_id] ??= {})[eje] = h.valor;
+  }
+  return perfiles;
+}
+
 /**
  * Notas que mueven el puntaje (reacciones y ejes activos), la familia de cada carrera
  * reaccionada y los perfiles de las familias (hechos perfil_* vigentes).
  * Lanza si falla alguna consulta.
  */
 export async function leerEntradaPuntaje(evaluacionId: string): Promise<EntradaPuntaje> {
-  const [notasRes, perfilesRes] = await Promise.all([
+  const [notasRes, perfiles] = await Promise.all([
     db
       .from('nota_alumno')
       .select('tipo, tarjeta_id, carrera_id, eje, valor, activa, created_at')
       .eq('evaluacion_id', evaluacionId)
       .eq('activa', true)
       .in('tipo', ['reaccion', 'eje']),
-    db
-      .from('v_hechos_vigentes')
-      .select('familia_id, atributo_clave, valor')
-      .eq('entidad_tipo', 'familia')
-      .in('atributo_clave', EJES.map((e) => `perfil_${e}`)),
+    leerPerfiles(),
   ]);
   if (notasRes.error) throw new Error(notasRes.error.message);
-  if (perfilesRes.error) throw new Error(perfilesRes.error.message);
   const notas = (notasRes.data ?? []) as NotaPuntaje[];
 
   const familiaDeCarrera: Record<string, string | null> = {};
@@ -37,13 +49,6 @@ export async function leerEntradaPuntaje(evaluacionId: string): Promise<EntradaP
     const { data, error } = await db.from('carrera').select('id, familia_id').in('id', carreras);
     if (error) throw new Error(error.message);
     for (const c of (data ?? []) as { id: string; familia_id: string | null }[]) familiaDeCarrera[c.id] = c.familia_id;
-  }
-
-  const perfiles: Record<string, PerfilFamilia> = {};
-  for (const h of (perfilesRes.data ?? []) as FilaPerfil[]) {
-    if (!h.familia_id || typeof h.valor !== 'string') continue;
-    const eje = h.atributo_clave.slice('perfil_'.length) as Eje;
-    (perfiles[h.familia_id] ??= {})[eje] = h.valor;
   }
   return { notas, familiaDeCarrera, perfiles };
 }
