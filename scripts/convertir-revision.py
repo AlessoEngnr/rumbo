@@ -1,5 +1,11 @@
 # Convierte las planillas revisadas por el equipo (HU10) a los CSV que lee scripts/cargar-hechos.mjs.
 #
+# ⚠ YA NO HACE FALTA CORRERLO: data/tarjetas.csv es ahora la fuente de verdad.
+#   Después de la conversión se aplicaron a mano las correcciones de las 93 tarjetas pendientes
+#   (data/revision/correcciones-tarjetas.csv). Si vuelves a convertir desde los .xlsx, este script
+#   sobrescribe data/tarjetas.csv y data/revision/pendientes.csv y SE PIERDEN ESAS CORRECCIONES.
+#   Para cambiar una tarjeta, edita data/tarjetas.csv y vuelve a importar con cargar-hechos.mjs.
+#
 # Uso (en la raíz del proyecto, solo con Python 3, sin librerías extra):
 #   python scripts/convertir-revision.py
 #   node --env-file=.env.local scripts/cargar-hechos.mjs --dry-run
