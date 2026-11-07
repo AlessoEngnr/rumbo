@@ -1,8 +1,6 @@
-import type { Metadata } from "next";
-import PerfilParticipante from "./PerfilParticipante";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Tu perfil · Rumbo" };
-
+// La pantalla del perfil se reemplazó por la guía (HU10, sección 1 de docs/guia-ia.md).
 export default function PaginaPerfil() {
-  return <PerfilParticipante />;
+  redirect("/participar/guia");
 }

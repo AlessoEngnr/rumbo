@@ -192,7 +192,7 @@ export default function MiniTest() {
             resultado.
           </p>
           <div className="actions">
-            <Link href="/participar/perfil" className="btn btn-primary">
+            <Link href="/participar/guia" className="btn btn-primary">
               Ver mi resultado <Flecha />
             </Link>
           </div>
@@ -268,10 +268,10 @@ export default function MiniTest() {
           </span>
           <h1>Test completado</h1>
           <p className="sub2" style={{ maxWidth: "48ch" }}>
-            Con tus respuestas armamos tu perfil de intereses. Ahora podrás revisarlo y ajustarlo con tu guía.
+            Con tus respuestas armamos tu perfil de intereses. Ahora tu guía te ayudará a explorar carreras a partir de él.
           </p>
-          <Link href="/participar/perfil" className="btn btn-primary">
-            Ver mi perfil <Flecha />
+          <Link href="/participar/guia" className="btn btn-primary">
+            Ir a tu guía <Flecha />
           </Link>
         </section>
       ) : (

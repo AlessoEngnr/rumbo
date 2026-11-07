@@ -232,7 +232,7 @@ export default function Encuesta() {
             resultado es una orientación para explorar, no una decisión.
           </p>
           <div className="actions" style={{ justifyContent: "center" }}>
-            <Link href="/participar/perfil" className="btn btn-primary">
+            <Link href="/participar/guia" className="btn btn-primary">
               Ver mi resultado <Flecha />
             </Link>
           </div>

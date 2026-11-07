@@ -97,3 +97,10 @@ test("oferta en los lugares, carreras por familia y buscador sin tildes", () => 
   assert.deepEqual(buscarCarreras(cat, "medicina", ["13"]).map((c) => c.id), ["med", "med-vet"]);
   assert.deepEqual(buscarCarreras(cat, "enfermeria", []).map((c) => c.id), ["enf"]);
 });
+
+test("pregunta del eje: las siglas del dato no pasan a minúscula", () => {
+  const ctx = { ...CTX, datosFoco: { ...CTX.datosFoco, servicio: { texto: "SERUMS: 12 meses de servicio al titularte", fuente: "MINSA" } } };
+  const p = preguntaDe({ tipo: "eje", carrera_id: "med", eje: "estudios" }, ctx);
+  assert.match(p, /al egresar: SERUMS: 12 meses/);
+  assert.match(preguntaDe({ tipo: "eje", carrera_id: "med", eje: "lugar" }, { ...ctx, datosFoco: { ...ctx.datosFoco, servicio: { texto: "Colegiatura para ejercer", fuente: "Equipo" } } }), /al egresar: colegiatura/);
+});

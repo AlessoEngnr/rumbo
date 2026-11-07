@@ -48,3 +48,6 @@ data/prueba/
 
 # Extracto de OpenStreetMap y archivos de OSRM (ver data/geo/README.md)
 data/geo/osrm/
+
+# Planillas de revisión del equipo (se convierten a data/hechos.csv y data/tarjetas.csv)
+data/revision/*.xlsx

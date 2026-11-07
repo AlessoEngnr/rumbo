@@ -3,7 +3,7 @@ export const PASOS = [
   "Consentimiento",
   "Tus datos",
   "Mini test",
-  "Tu perfil",
+  "Guía",
   "Encuesta",
 ] as const;
 

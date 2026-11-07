@@ -136,7 +136,8 @@ export const RESPUESTAS = {
   sinDato: "No tengo un dato verificado sobre eso.",
 } as const;
 
-const minuscula = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+/** Primera letra en minúscula, salvo en siglas («SERUMS: 12 meses…» queda igual). */
+const minuscula = (s: string) => (/^\p{Lu}{2}/u.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1));
 const nombreCarrera = (c: ContextoTextos, id: string) => c.carreras[id] ?? "esta carrera";
 
 // ---------------------------------------------------------------------
