@@ -2,12 +2,12 @@
 
 // Fase 1 · Punto de partida (sección 3 de docs/guia-ia.md): dónde vives y estudiarías, las
 // 8 familias con sus carreras en tus lugares, tus carreras en mente y lo que te presiona.
-import { useRef, useState } from "react";
+import { memo, useCallback, useRef, useState } from "react";
 import { FichaFamilia } from "@/components/Participante";
-import type { CarreraVista, FamiliaFase1, OfertaLugar } from "@/lib/guia-estado";
+import type { CarreraVista, FamiliaFase1, LugarVista, NotaVista, OfertaLugar } from "@/lib/guia-estado";
 import { ETIQUETA_PRESION } from "@/lib/guia-textos";
 import { MAX_CARRERAS_EN_MENTE, MAX_LUGARES, PRESIONES, type Presion } from "@/lib/guia-tipos";
-import { useGuia } from "./contexto";
+import { useErrorGeo, useEstado, useGeo, useGuia, useOcupado, useOptimista, useOptimistaDe } from "./contexto";
 import Nota from "./Nota";
 import Pendientes from "./Pendientes";
 import { Viaje } from "./Viaje";
@@ -15,21 +15,23 @@ import { Viaje } from "./Viaje";
 export const ofertaTexto = (o: OfertaLugar[]) =>
   o.length ? o.map((x) => `${x.nombre} ${x.universidades}`).join(", ") : "no se ofrece en tus lugares";
 
-export default function Fase1() {
-  const { estado: e, avanzarFase2 } = useGuia();
+function Fase1() {
+  const { avanzarFase2 } = useGuia();
+  const pendientes = useEstado((e) => e.pendientes);
+  const listo = useEstado((e) => e.avance.fase1.ok);
   return (
     <section className="gu-fase" aria-labelledby="h-fase1">
       <div className="gu-fase-cab">
         <h2 id="h-fase1">1 · Punto de partida</h2>
         <p>Dónde vives, dónde estudiarías, lo que dice tu test, lo que tenías en mente y lo que te presiona.</p>
       </div>
-      <Pendientes lista={e.pendientes} etiqueta="Pendientes de esta fase" />
+      <Pendientes lista={pendientes} etiqueta="Pendientes de esta fase" />
       <Lugares />
       <Familias />
       <CarrerasEnMente />
       <Presiones />
       <div className="gu-acciones-fase">
-        <span className="gu-nota-p">{e.avance.fase1.ok ? "Todo listo para avanzar." : "Completa los pendientes para avanzar."}</span>
+        <span className="gu-nota-p">{listo ? "Todo listo para avanzar." : "Completa los pendientes para avanzar."}</span>
         <button type="button" className="gu-btn prim" onClick={avanzarFase2}>
           Conocer la realidad
         </button>
@@ -38,20 +40,31 @@ export default function Fase1() {
   );
 }
 
+export default memo(Fase1);
+
 // ---------------------------------------------------------------------
 // Dónde vives y dónde estudiarías
 // ---------------------------------------------------------------------
-function Lugares() {
-  const { estado: e, geo, errorGeo, recargarGeo, ejecutar, ocupado } = useGuia();
+const Lugares = memo(function Lugares() {
+  const { recargarGeo, ejecutar } = useGuia();
+  const geo = useGeo();
+  const errorGeo = useErrorGeo();
+  const o = useEstado((e) => e.siguiente.objetivo);
+  const residencia = useEstado((e) => e.residencia);
+  const lugares = useEstado((e) => e.lugares);
+  const lugaresNoSabe = useEstado((e) => e.lugares_no_sabe);
+  const lugaresBusqueda = useEstado((e) => e.lugares_busqueda);
+  const notaOsm = useEstado((e) => e.nota_osm);
+  const ocupadoResidencia = useOcupado("residencia");
+  const ocupadoLugar = useOcupado("lugar:agregar");
   // Departamento elegido en el select antes de elegir la provincia (null = el de la residencia).
   const [depSel, setDepSel] = useState<string | null>(null);
-  const o = e.siguiente.objetivo;
-  const depRes = e.residencia?.departamento.codigo ?? "";
+  const depRes = residencia?.departamento.codigo ?? "";
   const dep = depSel ?? depRes;
   const provincias = geo?.find((d) => d.codigo === dep)?.provincias ?? [];
-  const provValor = dep === depRes ? (e.residencia?.provincia.codigo ?? "") : "";
-  const elegidos = new Set(e.lugares.map((l) => l.codigo));
-  const lleno = e.lugares.length >= MAX_LUGARES;
+  const provValor = dep === depRes ? (residencia?.provincia.codigo ?? "") : "";
+  const elegidos = new Set(lugares.map((l) => l.codigo));
+  const lleno = lugares.length >= MAX_LUGARES;
 
   return (
     <div className="gu-card">
@@ -82,7 +95,7 @@ function Lugares() {
             id="sel-prov"
             value={provValor}
             disabled={!dep || !geo}
-            aria-busy={ocupado("residencia") || undefined}
+            aria-busy={ocupadoResidencia || undefined}
             onChange={(ev) => {
               const provincia = ev.target.value;
               if (!provincia) return;
@@ -102,9 +115,9 @@ function Lugares() {
           <select
             id="sel-lugar"
             value=""
-            disabled={!geo || !e.residencia || lleno}
-            aria-describedby={!e.residencia ? "sel-lugar-ayuda" : undefined}
-            aria-busy={ocupado("lugar:agregar") || undefined}
+            disabled={!geo || !residencia || lleno}
+            aria-describedby={!residencia ? "sel-lugar-ayuda" : undefined}
+            aria-busy={ocupadoLugar || undefined}
             onChange={(ev) => {
               const departamento = ev.target.value;
               if (departamento) void ejecutar({ tipo: "agregar_lugar", departamento }, "lugar:agregar");
@@ -119,7 +132,7 @@ function Lugares() {
                 </option>
               ))}
           </select>
-          {!e.residencia && (
+          {!residencia && (
             <span id="sel-lugar-ayuda" className="gu-nota-p">
               Primero indica dónde vive tu familia.
             </span>
@@ -127,83 +140,93 @@ function Lugares() {
         </div>
       </div>
 
-      {e.lugares.length > 0 ? (
+      {lugares.length > 0 ? (
         <div className="gu-lugares">
-          {e.lugares.map((l) => {
-            const ahora = o.tipo === "lejania" && o.departamento === l.codigo;
-            const clave = `lugar:quitar:${l.codigo}`;
-            return (
-              <article key={l.codigo} className={`gu-lugar${ahora ? " ahora" : ""}`}>
-                <div className="gu-cab">
-                  <div>
-                    <h3>{l.nombre}</h3>
-                    <span className="gu-sub">{l.capital}</span>
-                  </div>
-                  <button
-                    type="button"
-                    className="gu-quitar"
-                    aria-label={`Quitar ${l.nombre} de tus lugares`}
-                    aria-busy={ocupado(clave) || undefined}
-                    onClick={() => void ejecutar({ tipo: "quitar_lugar", departamento: l.codigo }, clave)}
-                  >
-                    ×
-                  </button>
-                </div>
-                {l.trayecto ? (
-                  <>
-                    <Viaje t={l.trayecto} desde={e.residencia?.provincia.nombre} />
-                    <span className="gu-frec">{l.trayecto.frecuencia}</span>
-                  </>
-                ) : (
-                  <span className="gu-sub">Aún no tenemos un estimado de viaje para este lugar.</span>
-                )}
-                {l.nota ? (
-                  <Nota nota={l.nota} ctx="lienzo" objeto="Cómo te sientes" />
-                ) : l.pide_lejania ? (
-                  <span className="gu-vacio-txt">{ahora ? "Rumbo te lo está preguntando en el chat" : "Rumbo te preguntará cómo te sentirías"}</span>
-                ) : null}
-              </article>
-            );
-          })}
+          {lugares.map((l) => (
+            <TarjetaLugar key={l.codigo} l={l} ahora={o.tipo === "lejania" && o.departamento === l.codigo} desde={residencia?.provincia.nombre} />
+          ))}
         </div>
-      ) : e.lugares_no_sabe ? (
+      ) : lugaresNoSabe ? (
         <div className="gu-vacio">
-          Todavía no sabes. Te muestro carreras de {e.lugares_busqueda.map((l) => l.nombre).join(", ") || "tu departamento"}.
+          Todavía no sabes. Te muestro carreras de {lugaresBusqueda.map((l) => l.nombre).join(", ") || "tu departamento"}.
         </div>
       ) : null}
-      <p className="gu-nota-p gu-pie">{e.nota_osm}.</p>
+      <p className="gu-nota-p gu-pie">{notaOsm}.</p>
     </div>
   );
-}
+});
+
+const TarjetaLugar = memo(function TarjetaLugar({ l, ahora, desde }: { l: LugarVista; ahora: boolean; desde?: string }) {
+  const { ejecutar } = useGuia();
+  const clave = `lugar:quitar:${l.codigo}`;
+  const ocupado = useOcupado(clave);
+  return (
+    <article className={`gu-lugar${ahora ? " ahora" : ""}`}>
+      <div className="gu-cab">
+        <div>
+          <h3>{l.nombre}</h3>
+          <span className="gu-sub">{l.capital}</span>
+        </div>
+        <button
+          type="button"
+          className="gu-quitar"
+          aria-label={`Quitar ${l.nombre} de tus lugares`}
+          aria-busy={ocupado || undefined}
+          onClick={() => void ejecutar({ tipo: "quitar_lugar", departamento: l.codigo }, clave)}
+        >
+          ×
+        </button>
+      </div>
+      {l.trayecto ? (
+        <>
+          <Viaje t={l.trayecto} desde={desde} />
+          <span className="gu-frec">{l.trayecto.frecuencia}</span>
+        </>
+      ) : (
+        <span className="gu-sub">Aún no tenemos un estimado de viaje para este lugar.</span>
+      )}
+      {l.nota ? (
+        <Nota nota={l.nota} ctx="lienzo" objeto="Cómo te sientes" />
+      ) : l.pide_lejania ? (
+        <span className="gu-vacio-txt">{ahora ? "Rumbo te lo está preguntando en el chat" : "Rumbo te preguntará cómo te sentirías"}</span>
+      ) : null}
+    </article>
+  );
+});
 
 // ---------------------------------------------------------------------
 // Las 8 familias
 // ---------------------------------------------------------------------
-function BotonCarrera({ c }: { c: CarreraVista }) {
-  const { ejecutar, ocupado } = useGuia();
+const BotonCarrera = memo(function BotonCarrera({ c }: { c: CarreraVista }) {
+  const { ejecutar } = useGuia();
   const clave = `car:${c.id}`;
+  const ocupado = useOcupado(clave);
+  // Se marca al instante; si el servidor no lo acepta, vuelve a como estaba.
+  const enMente = useOptimista<boolean>(clave) ?? c.en_mente;
   return (
     <button
       type="button"
       className="gu-car-add"
-      aria-pressed={c.en_mente}
-      aria-busy={ocupado(clave) || undefined}
+      aria-pressed={enMente}
+      aria-busy={ocupado || undefined}
       onClick={() =>
-        void ejecutar(c.en_mente ? { tipo: "quitar_carrera", carrera_id: c.id } : { tipo: "agregar_carrera", carrera_id: c.id }, clave)
+        void ejecutar(enMente ? { tipo: "quitar_carrera", carrera_id: c.id } : { tipo: "agregar_carrera", carrera_id: c.id }, clave, !enMente)
       }
     >
       <span>
         {c.nombre} <span className="gu-sub">· {ofertaTexto(c.oferta)}</span>
       </span>
-      <span className="gu-car-add-acc">{c.en_mente ? "✓ En tu lista" : "+ Añadir"}</span>
+      <span className="gu-car-add-acc">{enMente ? "✓ En tu lista" : "+ Añadir"}</span>
     </button>
   );
-}
+});
 
-function Familias() {
-  const { estado: e } = useGuia();
+const Familias = memo(function Familias() {
+  const familias = useEstado((e) => e.lienzo.fase1.familias);
+  const lb = useEstado((e) => e.lugares_busqueda);
+  // Abrir una familia no depende del servidor: es estado local, inmediato.
   const [abierta, setAbierta] = useState<string | null>(null);
-  const lb = e.lugares_busqueda;
+  const alternar = useCallback((id: string) => setAbierta((a) => (a === id ? null : id)), []);
   return (
     <div className="gu-card">
       <div className="gu-card-cab">
@@ -213,19 +236,19 @@ function Familias() {
         </span>
       </div>
       <div className="gu-fam-lista">
-        {e.lienzo.fase1.familias.map((f) => (
-          <FilaFamilia key={f.id} f={f} abierta={abierta === f.id} onToggle={() => setAbierta(abierta === f.id ? null : f.id)} />
+        {familias.map((f) => (
+          <FilaFamilia key={f.id} f={f} abierta={abierta === f.id} alternar={alternar} />
         ))}
       </div>
     </div>
   );
-}
+});
 
-function FilaFamilia({ f, abierta, onToggle }: { f: FamiliaFase1; abierta: boolean; onToggle: () => void }) {
+const FilaFamilia = memo(function FilaFamilia({ f, abierta, alternar }: { f: FamiliaFase1; abierta: boolean; alternar: (id: string) => void }) {
   const id = `fam-${f.id}`;
   return (
     <div>
-      <button type="button" className={`gu-fam-fila${f.top ? " top" : ""}`} aria-expanded={abierta} aria-controls={id} onClick={onToggle}>
+      <button type="button" className={`gu-fam-fila${f.top ? " top" : ""}`} aria-expanded={abierta} aria-controls={id} onClick={() => alternar(f.id)}>
         <span className="gu-fam-n">
           {f.nombre}
           {f.top && <span className="gu-badge-top">TOP {f.top}</span>}
@@ -268,13 +291,15 @@ function FilaFamilia({ f, abierta, onToggle }: { f: FamiliaFase1; abierta: boole
       )}
     </div>
   );
-}
+});
 
 // ---------------------------------------------------------------------
 // Tus carreras en mente
 // ---------------------------------------------------------------------
 function Buscador({ lleno }: { lleno: boolean }) {
-  const { estado: e, ejecutar } = useGuia();
+  const { ejecutar } = useGuia();
+  const evaluacionId = useEstado((e) => e.evaluacion_id);
+  const carrerasEnMente = useEstado((e) => e.carreras_en_mente);
   const [q, setQ] = useState("");
   const [resultados, setResultados] = useState<CarreraVista[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -302,7 +327,7 @@ function Buscador({ lleno }: { lleno: boolean }) {
     timer.current = window.setTimeout(async () => {
       const n = ++ultimo.current;
       try {
-        const r = await fetch(`/api/guia/carreras?evaluacion=${encodeURIComponent(e.evaluacion_id)}&q=${encodeURIComponent(t)}`);
+        const r = await fetch(`/api/guia/carreras?evaluacion=${encodeURIComponent(evaluacionId)}&q=${encodeURIComponent(t)}`);
         const j = await r.json().catch(() => ({}));
         if (n !== ultimo.current) return;
         if (!r.ok) {
@@ -320,7 +345,7 @@ function Buscador({ lleno }: { lleno: boolean }) {
     }, 250);
   };
 
-  const visibles = resultados?.filter((c) => !c.en_mente && !e.carreras_en_mente.some((x) => x.id === c.id)) ?? null;
+  const visibles = resultados?.filter((c) => !c.en_mente && !carrerasEnMente.some((x) => x.id === c.id)) ?? null;
 
   return (
     <div className="gu-buscador" onKeyDown={(ev) => ev.key === "Escape" && limpiar()}>
@@ -365,61 +390,65 @@ function Buscador({ lleno }: { lleno: boolean }) {
   );
 }
 
-function CarrerasEnMente() {
-  const { estado: e, ejecutar, ocupado } = useGuia();
-  const o = e.siguiente.objetivo;
-  const lleno = e.carreras_en_mente.length >= MAX_CARRERAS_EN_MENTE;
+const CarrerasEnMente = memo(function CarrerasEnMente() {
+  const o = useEstado((e) => e.siguiente.objetivo);
+  const carreras = useEstado((e) => e.carreras_en_mente);
+  const noSabe = useEstado((e) => e.no_sabe_carreras);
+  const lleno = carreras.length >= MAX_CARRERAS_EN_MENTE;
   return (
     <div className="gu-card">
       <div className="gu-card-cab">
         <h3>Tus carreras en mente</h3>
         <span className="gu-nota-p">
-          {e.carreras_en_mente.length}/{MAX_CARRERAS_EN_MENTE}
+          {carreras.length}/{MAX_CARRERAS_EN_MENTE}
         </span>
       </div>
       <Buscador lleno={lleno} />
-      {e.carreras_en_mente.length ? (
+      {carreras.length ? (
         <div className="gu-mente">
-          {e.carreras_en_mente.map((c) => {
-            const ahora = o.tipo === "motivo" && o.carrera_id === c.id;
-            const clave = `car:${c.id}`;
-            return (
-              <article key={c.id} className={`gu-mente-card${ahora ? " ahora" : ""}`}>
-                <div className="gu-cab">
-                  <div>
-                    <h3>{c.nombre}</h3>
-                    <span className="gu-sub">
-                      {c.familia ?? "Sin familia asignada"} · {ofertaTexto(c.oferta)}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    className="gu-quitar"
-                    aria-label={`Quitar ${c.nombre} de tus carreras`}
-                    aria-busy={ocupado(clave) || undefined}
-                    onClick={() => void ejecutar({ tipo: "quitar_carrera", carrera_id: c.id }, clave)}
-                  >
-                    ×
-                  </button>
-                </div>
-                <h4>Por qué</h4>
-                {c.motivo ? (
-                  <Nota nota={c.motivo} ctx="lienzo" />
-                ) : (
-                  <span className="gu-vacio-txt">{ahora ? "Rumbo te lo está preguntando en el chat" : "Rumbo te lo preguntará"}</span>
-                )}
-              </article>
-            );
-          })}
+          {carreras.map((c) => (
+            <TarjetaMente key={c.id} c={c} ahora={o.tipo === "motivo" && o.carrera_id === c.id} />
+          ))}
         </div>
       ) : (
-        <div className="gu-vacio">
-          {e.no_sabe_carreras ? "Dijiste que todavía no sabes; añade alguna que te dé curiosidad." : "Aún no elegiste ninguna."}
-        </div>
+        <div className="gu-vacio">{noSabe ? "Dijiste que todavía no sabes; añade alguna que te dé curiosidad." : "Aún no elegiste ninguna."}</div>
       )}
     </div>
   );
-}
+});
+
+const TarjetaMente = memo(function TarjetaMente({ c, ahora }: { c: CarreraVista & { motivo: NotaVista | null }; ahora: boolean }) {
+  const { ejecutar } = useGuia();
+  const clave = `car:${c.id}`;
+  const ocupado = useOcupado(clave);
+  return (
+    <article className={`gu-mente-card${ahora ? " ahora" : ""}`}>
+      <div className="gu-cab">
+        <div>
+          <h3>{c.nombre}</h3>
+          <span className="gu-sub">
+            {c.familia ?? "Sin familia asignada"} · {ofertaTexto(c.oferta)}
+          </span>
+        </div>
+        <button
+          type="button"
+          className="gu-quitar"
+          aria-label={`Quitar ${c.nombre} de tus carreras`}
+          aria-busy={ocupado || undefined}
+          onClick={() => void ejecutar({ tipo: "quitar_carrera", carrera_id: c.id }, clave)}
+        >
+          ×
+        </button>
+      </div>
+      <h4>Por qué</h4>
+      {c.motivo ? (
+        <Nota nota={c.motivo} ctx="lienzo" />
+      ) : (
+        <span className="gu-vacio-txt">{ahora ? "Rumbo te lo está preguntando en el chat" : "Rumbo te lo preguntará"}</span>
+      )}
+    </article>
+  );
+});
 
 // ---------------------------------------------------------------------
 // ¿Algo te presiona al elegir?
@@ -432,9 +461,12 @@ function alternar(actual: readonly string[], p: Presion): Presion[] {
   return sin.includes(p) ? sin.filter((x) => x !== p) : [...sin, p];
 }
 
-function Presiones() {
-  const { estado: e, ejecutar, ocupado } = useGuia();
-  const marcadas = e.presiones.filter((p) => p !== "nada");
+const Presiones = memo(function Presiones() {
+  const servidor = useEstado((e) => e.presiones);
+  const notas = useEstado((e) => e.notas);
+  // Al tocar un chip, todos muestran al instante la lista nueva; si falla, vuelven a la del servidor.
+  const presiones = useOptimistaDe<string[]>("pres:") ?? servidor;
+  const marcadas = presiones.filter((p) => p !== "nada");
   return (
     <div className="gu-card">
       <div className="gu-card-cab">
@@ -443,24 +475,14 @@ function Presiones() {
       </div>
       <div className="gu-chips-op" role="group" aria-label="Lo que te presiona al elegir">
         {PRESIONES.map((p) => (
-          <button
-            key={p}
-            type="button"
-            className="gu-chip-op"
-            aria-pressed={e.presiones.includes(p)}
-            aria-busy={ocupado(`pres:${p}`) || undefined}
-            // La lista se arma al enviar, con el estado más reciente (las acciones van en cola).
-            onClick={() => void ejecutar((actual) => ({ tipo: "presiones", lista: alternar(actual.presiones, p) }), `pres:${p}`)}
-          >
-            {ETIQUETA_PRESION[p]}
-          </button>
+          <ChipPresion key={p} p={p} presiones={presiones} />
         ))}
       </div>
       {marcadas.length > 0 && (
         <>
           <h4>Lo que te presiona</h4>
           {marcadas.map((p) => {
-            const n = e.notas.find((x) => x.tipo === "presion" && x.presion === p);
+            const n = notas.find((x) => x.tipo === "presion" && x.presion === p);
             return n ? (
               <Nota key={p} nota={n} ctx="lienzo" objeto={ETIQUETA_PRESION[p]} />
             ) : (
@@ -473,5 +495,23 @@ function Presiones() {
         </>
       )}
     </div>
+  );
+});
+
+function ChipPresion({ p, presiones }: { p: Presion; presiones: readonly string[] }) {
+  const { ejecutar } = useGuia();
+  const clave = `pres:${p}`;
+  const ocupado = useOcupado(clave);
+  return (
+    <button
+      type="button"
+      className="gu-chip-op"
+      aria-pressed={presiones.includes(p)}
+      aria-busy={ocupado || undefined}
+      // La lista se arma al enviar, con el estado más reciente (las acciones van en cola).
+      onClick={() => void ejecutar((actual) => ({ tipo: "presiones", lista: alternar(actual.presiones, p) }), clave, alternar(presiones, p))}
+    >
+      {ETIQUETA_PRESION[p]}
+    </button>
   );
 }

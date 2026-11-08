@@ -1,5 +1,6 @@
 import { NO_AUTORIZADO, haySesion } from '@/lib/panel-sesion';
 import { db } from '@/lib/supabase';
+import { limpiarCacheGuia } from '@/lib/guia-servidor';
 import { validarCambioFamilia } from '@/lib/panel-catalogo';
 import { COLUMNAS_FAMILIA, aFamiliaPanel, type FilaFamilia } from '@/lib/panel-familias';
 
@@ -31,6 +32,8 @@ export async function PATCH(request: Request, ctx: RouteContext<'/api/panel/fami
     return Response.json({ error: 'No se pudo guardar la ficha. Intenta de nuevo.' }, { status: 500 });
   }
   if (!data) return Response.json({ error: 'La familia no existe.' }, { status: 404 });
+  // La guía guarda las familias en memoria: que vea la ficha nueva de inmediato.
+  limpiarCacheGuia();
 
   const { count, error: errC } = await db
     .from('carrera')

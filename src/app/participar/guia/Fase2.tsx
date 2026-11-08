@@ -3,18 +3,25 @@
 // Fase 2 · Conoce la realidad (sección 4 de docs/guia-ia.md): focos con progreso, datos
 // clave con su fuente, dónde estudiarla, ficha, tarjetas en carrusel con reacciones y
 // «Tu porqué», y «Lo que dijiste al ver esta carrera». Al final, el cierre provisional.
-import { useRef, useState } from "react";
-import type { DatoClave, LienzoFase2, TarjetaVista } from "@/lib/guia-estado";
+import { memo, useRef, useState } from "react";
+import type { DatoClave, FocoVista, LienzoFase2, TarjetaVista } from "@/lib/guia-estado";
 import { ETIQUETA_REACCION } from "@/lib/guia-textos";
 import { VALORES_REACCION } from "@/lib/guia-tipos";
-import { useGuia } from "./contexto";
+import { useEstado, useGuia, useOcupado, useOptimista, useOptimistaDe } from "./contexto";
 import Nota from "./Nota";
 import Pendientes from "./Pendientes";
 import { Viaje } from "./Viaje";
 
-export default function Fase2() {
-  const { estado: e, ejecutar, ocupado, terminar } = useGuia();
-  const l = e.lienzo.fase2;
+function Fase2() {
+  const { ejecutar, terminar } = useGuia();
+  const l = useEstado((e) => e.lienzo.fase2);
+  const focos = useEstado((e) => e.focos);
+  const focoServidor = useEstado((e) => e.foco_actual);
+  const cierre = useEstado((e) => e.cierre);
+  const ocupadoAtras = useOcupado("ir_fase:1");
+  const ocupadoTerminar = useOcupado("terminar");
+  // La pestaña se marca al instante; el contenido del foco llega con la respuesta.
+  const focoActual = useOptimistaDe<string>("foco:") ?? focoServidor;
 
   return (
     <section className="gu-fase" aria-labelledby="h-fase2">
@@ -26,29 +33,9 @@ export default function Fase2() {
       {l ? (
         <>
           <div className="gu-focos" role="tablist" aria-label="Carrera en foco">
-            {e.focos.map((f) => {
-              const sel = f.carrera_id === e.foco_actual;
-              const clave = `foco:${f.carrera_id}`;
-              return (
-                <button
-                  key={f.carrera_id}
-                  type="button"
-                  role="tab"
-                  className="gu-foco"
-                  aria-selected={sel}
-                  aria-controls="panel-foco"
-                  aria-busy={ocupado(clave) || undefined}
-                  onClick={() => !sel && void ejecutar({ tipo: "cambiar_foco", carrera_id: f.carrera_id }, clave)}
-                >
-                  {f.nombre}
-                  {f.de_test && " (de tu test)"}
-                  <span className={`gu-prog${f.completo ? " ok" : ""}`}>
-                    {f.progreso.hechos}/{f.progreso.total}
-                    <span className="sr"> hecho</span>
-                  </span>
-                </button>
-              );
-            })}
+            {focos.map((f) => (
+              <PestanaFoco key={f.carrera_id} f={f} sel={f.carrera_id === focoActual} />
+            ))}
           </div>
           <div id="panel-foco" role="tabpanel" aria-label={l.foco.nombre} className="gu-fase">
             <Foco key={l.foco.id} l={l} />
@@ -61,10 +48,10 @@ export default function Fase2() {
         </div>
       )}
 
-      {e.cierre && (
+      {cierre && (
         <div className="gu-cierre" aria-labelledby="h-cierre">
           <h3 id="h-cierre">Tu resumen</h3>
-          <p>{e.cierre.texto}</p>
+          <p>{cierre.texto}</p>
           <p className="gu-nota-p">Al terminar la guía pasas a la encuesta; tus respuestas quedan guardadas.</p>
         </div>
       )}
@@ -73,18 +60,44 @@ export default function Fase2() {
         <button
           type="button"
           className="gu-btn"
-          aria-busy={ocupado("ir_fase:1") || undefined}
+          aria-busy={ocupadoAtras || undefined}
           onClick={() => void ejecutar({ tipo: "ir_fase", fase: 1 }, "ir_fase:1")}
         >
           Atrás
         </button>
-        <button type="button" className="gu-btn prim" aria-busy={ocupado("terminar") || undefined} onClick={terminar}>
+        <button type="button" className="gu-btn prim" aria-busy={ocupadoTerminar || undefined} onClick={terminar}>
           Terminar la guía
         </button>
       </div>
     </section>
   );
 }
+
+export default memo(Fase2);
+
+const PestanaFoco = memo(function PestanaFoco({ f, sel }: { f: FocoVista; sel: boolean }) {
+  const { ejecutar } = useGuia();
+  const clave = `foco:${f.carrera_id}`;
+  const ocupado = useOcupado(clave);
+  return (
+    <button
+      type="button"
+      role="tab"
+      className="gu-foco"
+      aria-selected={sel}
+      aria-controls="panel-foco"
+      aria-busy={ocupado || undefined}
+      onClick={() => !sel && void ejecutar({ tipo: "cambiar_foco", carrera_id: f.carrera_id }, clave, f.carrera_id)}
+    >
+      {f.nombre}
+      {f.de_test && " (de tu test)"}
+      <span className={`gu-prog${f.completo ? " ok" : ""}`}>
+        {f.progreso.hechos}/{f.progreso.total}
+        <span className="sr"> hecho</span>
+      </span>
+    </button>
+  );
+});
 
 function Dato({ k, d }: { k: string; d: DatoClave | null }) {
   return (
@@ -111,8 +124,8 @@ function Dato({ k, d }: { k: string; d: DatoClave | null }) {
   );
 }
 
-function Foco({ l }: { l: LienzoFase2 }) {
-  const { estado: e } = useGuia();
+const Foco = memo(function Foco({ l }: { l: LienzoFase2 }) {
+  const notaOsm = useEstado((e) => e.nota_osm);
   return (
     <>
       <Pendientes lista={l.pendientes} etiqueta={`Pendientes de ${l.foco.nombre}`} />
@@ -150,7 +163,7 @@ function Foco({ l }: { l: LienzoFase2 }) {
           )}
         </div>
         <span className="gu-fuente">SUNEDU · catálogo de universidades licenciadas</span>
-        {l.donde.some((d) => d.trayecto && !d.trayecto.misma_ciudad) && <p className="gu-nota-p">{e.nota_osm}.</p>}
+        {l.donde.some((d) => d.trayecto && !d.trayecto.misma_ciudad) && <p className="gu-nota-p">{notaOsm}.</p>}
       </div>
 
       <div className="gu-card">
@@ -178,7 +191,7 @@ function Foco({ l }: { l: LienzoFase2 }) {
       </div>
     </>
   );
-}
+});
 
 // ---------------------------------------------------------------------
 // Carrusel de tarjetas: una a la vez, con flechas, puntos e «n de m». No avanza solo:
@@ -194,8 +207,8 @@ function indiceInicial(tarjetas: TarjetaVista[], objetivo: { tipo: string; tarje
 }
 
 function Carrusel({ tarjetas, carreraId }: { tarjetas: TarjetaVista[]; carreraId: string }) {
-  const { estado: e } = useGuia();
-  const [i, setI] = useState(() => indiceInicial(tarjetas, e.siguiente.objetivo as { tipo: string; tarjeta_id?: string }));
+  const objetivo = useEstado((e) => e.siguiente.objetivo);
+  const [i, setI] = useState(() => indiceInicial(tarjetas, objetivo as { tipo: string; tarjeta_id?: string }));
   const [previas, setPrevias] = useState(tarjetas);
   const toque = useRef<number | null>(null);
   const m = tarjetas.length;
@@ -213,8 +226,8 @@ function Carrusel({ tarjetas, carreraId }: { tarjetas: TarjetaVista[]; carreraId
     }
   }
 
+  // Moverse no depende del servidor: es estado local, inmediato.
   const ir = (n: number) => setI(Math.max(0, Math.min(m - 1, n)));
-  const t = tarjetas[idx];
 
   return (
     <section
@@ -243,7 +256,12 @@ function Carrusel({ tarjetas, carreraId }: { tarjetas: TarjetaVista[]; carreraId
           {idx + 1} de {m}
         </span>
       </div>
-      <Tarjeta key={t.id} t={t} carreraId={carreraId} pos={idx + 1} total={m} />
+      {/* Todas en la misma celda: el carrusel mide lo de la tarjeta más alta y no salta al moverse. */}
+      <div className="gu-carrusel-pista">
+        {tarjetas.map((t, n) => (
+          <Tarjeta key={t.id} t={t} carreraId={carreraId} pos={n + 1} total={m} visible={n === idx} />
+        ))}
+      </div>
       {m > 1 && (
         <div className="gu-carrusel-nav">
           <button type="button" className="gu-flecha" onClick={() => ir(idx - 1)} disabled={idx === 0} aria-label="Tarjeta anterior">
@@ -270,14 +288,23 @@ function Carrusel({ tarjetas, carreraId }: { tarjetas: TarjetaVista[]; carreraId
   );
 }
 
-function Tarjeta({ t, carreraId, pos, total }: { t: TarjetaVista; carreraId: string; pos: number; total: number }) {
-  const { estado: e, ejecutar, ocupado } = useGuia();
-  const o = e.siguiente.objetivo;
+const Tarjeta = memo(function Tarjeta({ t, carreraId, pos, total, visible }: { t: TarjetaVista; carreraId: string; pos: number; total: number; visible: boolean }) {
+  const { ejecutar } = useGuia();
+  const o = useEstado((e) => e.siguiente.objetivo);
   const ahora = (o.tipo === "reaccion" || o.tipo === "porque") && o.tarjeta_id === t.id;
   const pideEsta = o.tipo === "porque" && o.tarjeta_id === t.id;
   const clave = `reac:${t.id}`;
+  const ocupado = useOcupado(clave);
+  // La reacción elegida se marca al instante; si el servidor no la acepta, vuelve a la anterior.
+  const elegida = useOptimista<string>(clave) ?? t.reaccion?.valor;
   return (
-    <article className={`gu-realidad ${t.tipo}${ahora ? " ahora" : ""}`} aria-roledescription="tarjeta" aria-label={`${pos} de ${total}: ${t.titulo}`}>
+    <article
+      className={`gu-realidad ${t.tipo}${ahora ? " ahora" : ""}${visible ? "" : " oculta"}`}
+      aria-roledescription="tarjeta"
+      aria-label={`${pos} de ${total}: ${t.titulo}`}
+      aria-hidden={!visible || undefined}
+      inert={!visible}
+    >
       <div className="gu-realidad-cab">
         <span className="gu-tipo">{t.tipo === "duro" ? "LO DURO" : "LO QUE ENGANCHA"}</span>
         {!t.obligatoria && <span className="gu-opcional">opcional</span>}
@@ -300,10 +327,10 @@ function Tarjeta({ t, carreraId, pos, total }: { t: TarjetaVista; carreraId: str
           <button
             key={v}
             type="button"
-            className={`gu-btn mini${t.reaccion?.valor === v ? " sel" : ""}`}
-            aria-pressed={t.reaccion?.valor === v}
-            aria-busy={ocupado(clave) || undefined}
-            onClick={() => void ejecutar({ tipo: "reaccion", tarjeta_id: t.id, valor: v, carrera_id: carreraId }, clave)}
+            className={`gu-btn mini${elegida === v ? " sel" : ""}`}
+            aria-pressed={elegida === v}
+            aria-busy={ocupado || undefined}
+            onClick={() => void ejecutar({ tipo: "reaccion", tarjeta_id: t.id, valor: v, carrera_id: carreraId }, clave, v)}
           >
             {ETIQUETA_REACCION[v]}
           </button>
@@ -327,4 +354,4 @@ function Tarjeta({ t, carreraId, pos, total }: { t: TarjetaVista; carreraId: str
       )}
     </article>
   );
-}
+});

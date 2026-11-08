@@ -2,11 +2,11 @@
 
 // Una nota de «Lo que sé de ti». La misma nota se ve en la izquierda y en el lienzo, y se
 // edita en cualquiera de los dos: el texto y, si tiene valor, el valor (editar_nota).
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import type { NotaVista } from "@/lib/guia-estado";
 import { ETIQUETA_LUGAR, ETIQUETA_REACCION, OPCIONES_EJE } from "@/lib/guia-textos";
 import { MAX_RESUMEN_NOTA, type Eje } from "@/lib/guia-tipos";
-import { useGuia } from "./contexto";
+import { useEditandoEsta, useGuia, useNueva, useOcupado } from "./contexto";
 
 type Opcion = { valor: string; texto: string; tono: "sube" | "baja" | "cero" };
 
@@ -31,7 +31,7 @@ export function ValorPill({ nota }: { nota: NotaVista }) {
   return <span className={`gu-pill ${op.tono}`}>{op.texto}</span>;
 }
 
-export default function Nota({
+function Nota({
   nota,
   ctx,
   objeto,
@@ -44,13 +44,15 @@ export default function Nota({
   /** Texto cuando la nota aún no tiene resumen (una reacción sin porqué). */
   vacio?: string;
 }) {
-  const { editando, setEditando, nuevas, ejecutar, ocupado } = useGuia();
-  const abierto = editando?.id === nota.id && editando.ctx === ctx;
+  const { setEditando, ejecutar } = useGuia();
+  const abierto = useEditandoEsta(nota.id, ctx);
+  const nueva = useNueva(nota.id);
   const clave = `nota:${nota.id}`;
+  const ocupado = useOcupado(clave);
   const corregida = nota.origen === "participante";
 
   return (
-    <div className={`gu-nota${nuevas.has(nota.id) ? " nueva" : ""}`}>
+    <div className={`gu-nota${nueva ? " nueva" : ""}`}>
       <div className="gu-nota-cab">
         <span className="gu-nota-obj">{objeto}</span>
         <span className={`gu-origen${corregida ? " tu" : ""}`}>{corregida ? "Lo corregiste" : "Lo entendió Rumbo"}</span>
@@ -60,7 +62,7 @@ export default function Nota({
         <Editor
           nota={nota}
           ctx={ctx}
-          ocupado={ocupado(clave)}
+          ocupado={ocupado}
           onCancelar={() => setEditando(null)}
           onGuardar={async (cambios) => {
             if (!Object.keys(cambios).length) {
@@ -90,6 +92,9 @@ export default function Nota({
     </div>
   );
 }
+
+/** Cada nota se redibuja solo si cambia ella, se abre su editor o se resalta. */
+export default memo(Nota);
 
 function Editor({
   nota,

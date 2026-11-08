@@ -3,12 +3,14 @@ import { ejecutarAccion, respuestaError } from '@/lib/guia-servidor';
 
 export const dynamic = 'force-dynamic';
 
-// POST /api/guia/accion { evaluacion_id, tipo, … } → EstadoGuia (src/lib/guia-estado.ts)
+// POST /api/guia/accion { evaluacion_id, tipo, … } → EstadoGuia (src/lib/guia-estado.ts) con solo
+// los mensajes nuevos de la acción. Una lectura y una escritura a Supabase (migración 0004).
 // Acciones sin IA (sección 11 de docs/guia-ia.md): residencia, agregar_lugar, quitar_lugar,
 // lugares_no_sabe, agregar_carrera, quitar_carrera, no_sabe_carreras, presiones,
 // cambiar_foco, reaccion, editar_nota, sugerencia, ir_fase y terminar.
 // Errores: 400 (datos o reglas de avance; ir_fase y terminar traen «faltan»),
-// 404 (no existe) y 409 (evaluación cerrada, guía terminada o sugerencia vencida).
+// 404 (no existe) y 409 (evaluación cerrada, guía terminada, sugerencia de una pregunta anterior
+// u otra pestaña guardó lo mismo a la vez). La sugerencia lleva `para`: la clave de su pregunta.
 export async function POST(request: Request) {
   let cuerpo: unknown;
   try {

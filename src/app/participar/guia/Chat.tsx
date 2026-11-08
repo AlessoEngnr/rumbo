@@ -2,9 +2,9 @@
 
 // Chat con Rumbo (sección 5): mensajes, eventos, «Ahora: …», sugerencias del pendiente
 // actual y el campo de texto (deshabilitado hasta la historia de la IA).
-import { useEffect, useRef } from "react";
-import type { MensajeVista } from "@/lib/guia-estado";
-import { useGuia } from "./contexto";
+import { memo, useEffect, useMemo, useRef } from "react";
+import type { MensajeVista, SugerenciaVista } from "@/lib/guia-estado";
+import { useEstado, useGuia, useHayAccion, useOcupado } from "./contexto";
 
 export type MensajeLocal = { id: string; fase: number; texto: string; tipo: "ia" | "error"; despuesDe: string | null };
 
@@ -17,7 +17,7 @@ function tonoEvento(texto: string) {
   return "info";
 }
 
-function Burbuja({ m }: { m: MensajeVista }) {
+const Burbuja = memo(function Burbuja({ m }: { m: MensajeVista }) {
   if (m.rol === "sistema") return <div className={`gu-evento ${tonoEvento(m.texto)}`}>{m.texto}</div>;
   return (
     <div className={`gu-msg ${m.rol === "ia" ? "ia" : "tu"}`}>
@@ -25,14 +25,37 @@ function Burbuja({ m }: { m: MensajeVista }) {
       {m.texto}
     </div>
   );
-}
+});
 
-export default function Chat({ locales, escribiendo }: { locales: MensajeLocal[]; escribiendo: boolean }) {
-  const { estado: e, ejecutar, ocupado } = useGuia();
+/** Una respuesta sugerida. Mientras Rumbo responde, se ve igual (sin salto) pero no se puede tocar:
+ * es de la pregunta que está por cambiar. */
+const Sugerencia = memo(function Sugerencia({ s, para, bloqueada }: { s: SugerenciaVista; para: string; bloqueada: boolean }) {
+  const { ejecutar } = useGuia();
+  const clave = `sug:${s.id}`;
+  const ocupado = useOcupado(clave);
+  return (
+    <button
+      type="button"
+      className="gu-sug"
+      aria-busy={ocupado || undefined}
+      aria-disabled={bloqueada || undefined}
+      onClick={() => !bloqueada && void ejecutar({ tipo: "sugerencia", id: s.id, para }, clave)}
+    >
+      {s.texto}
+    </button>
+  );
+});
+
+function Chat({ locales }: { locales: MensajeLocal[] }) {
+  const fase = useEstado((e) => e.fase);
+  const todos = useEstado((e) => e.mensajes);
+  const siguiente = useEstado((e) => e.siguiente);
+  const terminada = useEstado((e) => e.terminada);
+  const escribiendo = useHayAccion();
   const caja = useRef<HTMLDivElement>(null);
-  const mensajes = e.mensajes.filter((m) => m.fase === e.fase);
-  const mios = locales.filter((m) => m.fase === e.fase);
-  const o = e.siguiente.objetivo;
+  const mensajes = useMemo(() => todos.filter((m) => m.fase === fase), [todos, fase]);
+  const mios = locales.filter((m) => m.fase === fase);
+  const o = siguiente.objetivo;
   const muestraAhora = o.tipo !== "listo1" && o.tipo !== "listo2" && o.tipo !== "otro_foco";
 
   // Siempre al último mensaje.
@@ -40,7 +63,7 @@ export default function Chat({ locales, escribiendo }: { locales: MensajeLocal[]
   useEffect(() => {
     const c = caja.current;
     if (c) c.scrollTop = c.scrollHeight;
-  }, [total, e.fase]);
+  }, [total, fase]);
 
   const localesTras = (id: string | null) =>
     mios
@@ -62,11 +85,11 @@ export default function Chat({ locales, escribiendo }: { locales: MensajeLocal[]
         <div style={{ minWidth: 0 }}>
           <b>Rumbo</b>
           <small>
-            Fase {e.fase} · {NOMBRE_FASE[e.fase]}
+            Fase {fase} · {NOMBRE_FASE[fase]}
           </small>
           {muestraAhora && (
             <span className="gu-siguiente" title="Lo que Rumbo va a preguntar ahora">
-              Ahora: {e.siguiente.etiqueta}
+              Ahora: {siguiente.etiqueta}
             </span>
           )}
         </div>
@@ -90,22 +113,11 @@ export default function Chat({ locales, escribiendo }: { locales: MensajeLocal[]
           ))}
         {escribiendo && <div className="gu-escribiendo">Rumbo está escribiendo…</div>}
       </div>
-      {e.siguiente.sugerencias.length > 0 && !e.terminada && (
+      {siguiente.sugerencias.length > 0 && !terminada && (
         <div className="gu-sugerencias" role="group" aria-label="Respuestas sugeridas">
-          {e.siguiente.sugerencias.map((s) => {
-            const clave = `sug:${s.id}`;
-            return (
-              <button
-                key={s.id}
-                type="button"
-                className="gu-sug"
-                aria-busy={ocupado(clave) || undefined}
-                onClick={() => void ejecutar({ tipo: "sugerencia", id: s.id }, clave)}
-              >
-                {s.texto}
-              </button>
-            );
-          })}
+          {siguiente.sugerencias.map((s) => (
+            <Sugerencia key={s.id} s={s} para={siguiente.clave} bloqueada={escribiendo} />
+          ))}
         </div>
       )}
       <form className="gu-redactar" onSubmit={(ev) => ev.preventDefault()}>
@@ -123,3 +135,5 @@ export default function Chat({ locales, escribiendo }: { locales: MensajeLocal[]
     </>
   );
 }
+
+export default memo(Chat);

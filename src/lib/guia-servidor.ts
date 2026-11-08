@@ -30,6 +30,9 @@ import {
   ETIQUETA_PRESION,
   ETIQUETA_REACCION,
   NOMBRE_EJE,
+  SUGERENCIA_VENCIDA,
+  claveObjetivo,
+  elegirSugerencia,
   etiquetaPendiente,
   inicioFase2,
   lista,
@@ -104,11 +107,21 @@ const LOTE = 100;
 const lotes = <T>(xs: T[]) => Array.from({ length: Math.ceil(xs.length / LOTE) }, (_, i) => xs.slice(i * LOTE, (i + 1) * LOTE));
 
 // ---------------------------------------------------------------------
-// Datos que no cambian durante la sesión (en memoria por 10 min)
+// Datos que casi no cambian: en memoria del servidor por 5 min
 // ---------------------------------------------------------------------
-const TTL = 10 * 60 * 1000;
+// Familias, perfiles, geografía, trayectos, oferta por departamento, tarjetas y hechos vigentes
+// cambian solo cuando el equipo importa datos o edita el panel. Una carga nueva se ve a más
+// tardar en TTL; las rutas del panel llaman a limpiarCacheGuia() al editar familias o carreras.
+const TTL = 5 * 60 * 1000;
+// En globalThis: si Next carga este módulo más de una vez (rutas en paquetes distintos),
+// limpiarCacheGuia() vacía todas las copias.
+const registro = globalThis as typeof globalThis & { __rumboCachesGuia?: (() => void)[] };
+const caches = (registro.__rumboCachesGuia ??= []);
 function enMemoria<T>(cargar: () => Promise<T>): () => Promise<T> {
   let cache: { at: number; valor: Promise<T> } | null = null;
+  caches.push(() => {
+    cache = null;
+  });
   return () => {
     if (cache && Date.now() - cache.at < TTL) return cache.valor;
     const valor = cargar();
@@ -120,6 +133,25 @@ function enMemoria<T>(cargar: () => Promise<T>): () => Promise<T> {
     });
     return valor;
   };
+}
+
+/** Vacía la caché de la guía (el panel la llama al editar familias o carreras). */
+export function limpiarCacheGuia() {
+  for (const limpiar of caches) limpiar();
+}
+
+/** Lee una tabla grande con todas sus páginas a la vez (no una tras otra). */
+async function leerEnParalelo<T>(tabla: string, columnas: string, orden: string): Promise<T[]> {
+  const { count, error } = await db.from(tabla).select('*', { count: 'exact', head: true });
+  falla(tabla, error);
+  const paginas = Math.max(1, Math.ceil((count ?? 0) / 1000));
+  const partes = await Promise.all(
+    Array.from({ length: paginas }, (_, i) => db.from(tabla).select(columnas).order(orden).range(i * 1000, i * 1000 + 999)),
+  );
+  return partes.flatMap((r) => {
+    falla(tabla, r.error);
+    return (r.data ?? []) as T[];
+  });
 }
 
 export type Geo = {
@@ -176,17 +208,44 @@ export const leerCatalogo = enMemoria<CatalogoGuia>(async () => {
   return { lista, porId, familiaDe: Object.fromEntries(lista.map((c) => [c.id, c.familia_id])) };
 });
 
-// ---------------------------------------------------------------------
-// Contexto de una evaluación
-// ---------------------------------------------------------------------
 type FamiliaGuia = FamiliaPesos & {
   descripcion: string;
   que_se_hace: string | null;
   cursos_tipicos: string | null;
   donde_se_trabaja: string | null;
 };
+type Letra = 'r' | 'i' | 'a' | 's' | 'e' | 'c';
 
-type FilaNota = NotaVista & { activa: boolean; reemplaza_a: string | null };
+const leerFamilias = enMemoria<FamiliaGuia[]>(async () => {
+  const { data, error } = await db
+    .from('familia_carrera')
+    .select('id, nombre, descripcion, orden, que_se_hace, cursos_tipicos, donde_se_trabaja, peso_r, peso_i, peso_a, peso_s, peso_e, peso_c');
+  falla('familia_carrera', error);
+  // numeric(3,2) puede llegar como texto.
+  return ((data ?? []) as (FamiliaGuia & Record<`peso_${Letra}`, number | string>)[]).map((f) => ({
+    ...f,
+    peso_r: Number(f.peso_r),
+    peso_i: Number(f.peso_i),
+    peso_a: Number(f.peso_a),
+    peso_s: Number(f.peso_s),
+    peso_e: Number(f.peso_e),
+    peso_c: Number(f.peso_c),
+  }));
+});
+
+const leerPerfilesGuia = enMemoria(leerPerfiles);
+
+/** Trayectos de cada provincia a cada departamento: «provincia|departamento» → trayecto. */
+const leerTrayectos = enMemoria<Map<string, Trayecto>>(async () => {
+  const filas = await leerEnParalelo<Trayecto>('trayecto', 'origen_provincia, destino_departamento, km, horas, sin_ruta', 'origen_provincia');
+  return new Map(
+    filas.map((t) => [
+      `${t.origen_provincia}|${t.destino_departamento}`,
+      // numeric llega como número o como texto según el driver: se normaliza.
+      { ...t, km: t.km == null ? null : Number(t.km), horas: t.horas == null ? null : Number(t.horas) },
+    ]),
+  );
+});
 
 type FilaTarjeta = {
   id: string;
@@ -200,6 +259,73 @@ type FilaTarjeta = {
   orden: number;
   activa: boolean;
 };
+const COLUMNAS_TARJETA = 'id, familia_id, carrera_id, tipo, titulo, texto, eje, hechos, orden, activa';
+
+/** Tarjetas activas de todas las carreras y familias. */
+const leerTarjetas = enMemoria<FilaTarjeta[]>(() =>
+  leerTodo<FilaTarjeta>((desde, hasta) => db.from('tarjeta_realidad').select(COLUMNAS_TARJETA).eq('activa', true).order('id').range(desde, hasta)),
+);
+
+type FilaHecho = {
+  id: string;
+  atributo_clave: string;
+  valor: unknown;
+  texto_corto: string;
+  url: string | null;
+  fuente_nombre: string;
+};
+type HechosGuia = {
+  /** id → hecho vigente (para las fuentes de las tarjetas). */
+  porId: Map<string, FilaHecho>;
+  /** carrera_id → servicio_post_egreso e ingreso_egresados vigentes. */
+  deCarrera: Map<string, FilaHecho[]>;
+  /** duracion_anios de las ofertas visibles, con su carrera y su departamento del catálogo. */
+  duraciones: { hecho: FilaHecho; carrera_id: string; departamento: string }[];
+};
+
+/** Hechos vigentes que usa la guía (v_hechos_vigentes) y la oferta de cada duración (v_catalogo). */
+const leerHechos = enMemoria<HechosGuia>(async () => {
+  type Fila = FilaHecho & { carrera_id: string | null; oferta_id: string | null };
+  const hechos = await leerTodo<Fila>((desde, hasta) =>
+    db
+      .from('v_hechos_vigentes')
+      .select('id, atributo_clave, valor, texto_corto, url, fuente_nombre, carrera_id, oferta_id')
+      .order('id')
+      .range(desde, hasta),
+  );
+  const conOferta = hechos.filter((h) => h.atributo_clave === 'duracion_anios' && h.oferta_id);
+  const ofertas = new Map<string, { carrera_id: string; departamento: string }>();
+  const partes = await Promise.all(
+    lotes(unicos(conOferta.map((h) => h.oferta_id!))).map((l) => db.from('v_catalogo').select('oferta_id, carrera_id, departamento').in('oferta_id', l)),
+  );
+  for (const r of partes) {
+    falla('v_catalogo', r.error);
+    for (const o of (r.data ?? []) as { oferta_id: string; carrera_id: string; departamento: string }[]) ofertas.set(o.oferta_id, o);
+  }
+  const sinEntidad = ({ carrera_id, oferta_id, ...h }: Fila): FilaHecho => {
+    void carrera_id;
+    void oferta_id;
+    return h;
+  };
+  const deCarrera = new Map<string, FilaHecho[]>();
+  for (const h of hechos) {
+    if (!h.carrera_id || (h.atributo_clave !== 'servicio_post_egreso' && h.atributo_clave !== 'ingreso_egresados')) continue;
+    deCarrera.set(h.carrera_id, [...(deCarrera.get(h.carrera_id) ?? []), sinEntidad(h)]);
+  }
+  return {
+    porId: new Map(hechos.map((h) => [h.id, sinEntidad(h)])),
+    deCarrera,
+    duraciones: conOferta.flatMap((h) => {
+      const o = ofertas.get(h.oferta_id!);
+      return o ? [{ hecho: sinEntidad(h), carrera_id: o.carrera_id, departamento: o.departamento }] : [];
+    }),
+  };
+});
+
+// ---------------------------------------------------------------------
+// Lo que se lee del alumno: una sola llamada a guia_contexto (migración 0004)
+// ---------------------------------------------------------------------
+type FilaNota = NotaVista & { activa: boolean; reemplaza_a: string | null };
 
 type Evaluacion = {
   estado: 'en_curso' | 'completa' | 'excluida';
@@ -208,61 +334,79 @@ type Evaluacion = {
   carreraActual: { nombre: string; familia_id: string | null } | null;
 };
 
-type Contexto = {
+/** Mensajes que devuelve GET /api/guia/estado: los últimos de cada fase. */
+export const MENSAJES_INICIALES = 50;
+
+type RespuestaContexto = {
+  evaluacion: (Record<`ini_${Letra}`, number | null> & { estado: Evaluacion['estado'] }) | null;
+  participante: { grupo: 'pre' | 'uni'; carrera_actual: { nombre: string; familia_id: string | null } | null } | null;
+  sesion: FilaGuiaSesion | null;
+  notas: FilaNota[];
+  carreras: { id: string; nombre: string; familia_id: string | null }[];
+  tarjetas_reaccionadas: FilaTarjeta[];
+  mensajes: MensajeVista[];
+};
+
+/** Lo leído en una llamada: el alumno (guia_contexto) y lo que está en memoria. */
+type Base = {
   id: string;
   ev: Evaluacion;
-  sesion: FilaGuiaSesion;
-  /** true si la sesión se creó en esta llamada. */
-  nueva: boolean;
-  familias: FamiliaGuia[];
+  sesion: FilaGuiaSesion | null;
   notas: FilaNota[];
+  mensajes: MensajeVista[];
+  /** Carreras en mente con su nombre y familia (aunque ya no estén en el catálogo visible). */
+  carrerasMente: RespuestaContexto['carreras'];
+  /** Tarjetas con reacción activa, también las desactivadas. */
+  tarjetasReaccionadas: FilaTarjeta[];
+  familias: FamiliaGuia[];
   geo: Geo;
   cat: CatalogoGuia;
-  /** Nombre de carreras en mente que ya no están en el catálogo visible. */
-  nombresExtra: Record<string, string>;
-  trayectos: Record<string, Trayecto | null>;
+  perfiles: Awaited<ReturnType<typeof leerPerfiles>>;
+  trayectos: Map<string, Trayecto>;
   tarjetas: FilaTarjeta[];
-  agenda: EstadoAgenda;
-  rankingTest: (FamiliaGuia & { afinidad: number })[];
+  hechos: HechosGuia;
 };
 
-const COLUMNAS_NOTA = 'id, tipo, departamento, carrera_id, tarjeta_id, presion, eje, valor, resumen, cita, origen, activa, reemplaza_a, created_at';
-const COLUMNAS_TARJETA = 'id, familia_id, carrera_id, tipo, titulo, texto, eje, hechos, orden, activa';
-type Letra = 'r' | 'i' | 'a' | 's' | 'e' | 'c';
-type FilaEvaluacion = Record<`ini_${Letra}`, number | null> & {
-  estado: Evaluacion['estado'];
-  participante:
-    | { grupo: 'pre' | 'uni'; carrera_actual_oferta_id: string | null }
-    | { grupo: 'pre' | 'uni'; carrera_actual_oferta_id: string | null }[]
-    | null;
-};
-
-/** Evaluación con perfil del test. 404 si no existe, 409 si no hay perfil. No revisa el estado. */
-export async function leerEvaluacionGuia(id: string): Promise<Evaluacion> {
-  const { data, error } = await db
-    .from('evaluacion')
-    .select('estado, ini_r, ini_i, ini_a, ini_s, ini_e, ini_c, participante(grupo, carrera_actual_oferta_id)')
-    .eq('id', id)
-    .maybeSingle<FilaEvaluacion>();
-  falla('evaluacion', error);
-  const p = Array.isArray(data?.participante) ? data.participante[0] : data?.participante;
-  if (!data || !p) throw new ErrorGuia(404, ERROR_NO_EXISTE);
-  if (DIMENSIONES.some((d) => data[columnaIni(d) as `ini_${Letra}`] === null)) {
+/**
+ * Lee la evaluación, la sesión, las notas activas y (si mensajes > 0) los últimos mensajes de
+ * cada fase en una llamada, en paralelo con la caché. 404 si no existe, 409 si no hay perfil.
+ * No revisa el estado (exigirEnCurso).
+ */
+async function leerBase(id: string, mensajes: number): Promise<Base> {
+  const [rpc, familias, geo, cat, perfiles, trayectos, tarjetas, hechos] = await Promise.all([
+    db.rpc('guia_contexto', { p_evaluacion: id, p_mensajes: mensajes }),
+    leerFamilias(),
+    leerGeo(),
+    leerCatalogo(),
+    leerPerfilesGuia(),
+    leerTrayectos(),
+    leerTarjetas(),
+    leerHechos(),
+  ]);
+  falla('guia_contexto', rpc.error);
+  const r = rpc.data as RespuestaContexto;
+  const e = r.evaluacion;
+  if (!e || !r.participante) throw new ErrorGuia(404, ERROR_NO_EXISTE);
+  if (DIMENSIONES.some((d) => e[columnaIni(d) as `ini_${Letra}`] === null)) {
     throw new ErrorGuia(409, ERROR_SIN_PERFIL, { paso: 'test' });
   }
-  const inicial = Object.fromEntries(DIMENSIONES.map((d) => [d, data[columnaIni(d) as `ini_${Letra}`]])) as Perfil;
-
-  let carreraActual: Evaluacion['carreraActual'] = null;
-  if (p.grupo === 'uni' && p.carrera_actual_oferta_id) {
-    const o = await db
-      .from('oferta')
-      .select('carrera(nombre, familia_id)')
-      .eq('id', p.carrera_actual_oferta_id)
-      .maybeSingle<{ carrera: { nombre: string; familia_id: string | null } | null }>();
-    falla('oferta', o.error);
-    carreraActual = o.data?.carrera ?? null;
-  }
-  return { estado: data.estado, grupo: p.grupo, inicial, carreraActual };
+  const inicial = Object.fromEntries(DIMENSIONES.map((d) => [d, e[columnaIni(d) as `ini_${Letra}`]])) as Perfil;
+  return {
+    id,
+    ev: { estado: e.estado, grupo: r.participante.grupo, inicial, carreraActual: r.participante.carrera_actual },
+    sesion: r.sesion ? normalizarSesion(r.sesion) : null,
+    notas: r.notas,
+    mensajes: r.mensajes,
+    carrerasMente: r.carreras,
+    tarjetasReaccionadas: r.tarjetas_reaccionadas,
+    familias,
+    geo,
+    cat,
+    perfiles,
+    trayectos,
+    tarjetas,
+    hechos,
+  };
 }
 
 /** 409 si la evaluación no está en curso. */
@@ -278,77 +422,107 @@ const normalizarSesion = (s: FilaGuiaSesion): FilaGuiaSesion => ({
   presiones: s.presiones ?? [],
 });
 
-/** guia_sesion de la evaluación; la crea si no existe (nueva = true solo para quien la creó). */
-async function obtenerSesion(id: string): Promise<{ sesion: FilaGuiaSesion; nueva: boolean }> {
-  const leida = await db.from('guia_sesion').select('*').eq('evaluacion_id', id).maybeSingle<FilaGuiaSesion>();
-  falla('guia_sesion', leida.error);
-  if (leida.data) return { sesion: normalizarSesion(leida.data), nueva: false };
-  // ignoreDuplicates: si dos pestañas la crean a la vez, solo una recibe la fila (y saluda).
-  const creada = await db
-    .from('guia_sesion')
-    .upsert({ evaluacion_id: id }, { onConflict: 'evaluacion_id', ignoreDuplicates: true })
-    .select('*');
-  falla('guia_sesion · crear', creada.error);
-  if (creada.data?.length) return { sesion: normalizarSesion(creada.data[0] as FilaGuiaSesion), nueva: true };
-  const otra = await db.from('guia_sesion').select('*').eq('evaluacion_id', id).single<FilaGuiaSesion>();
-  falla('guia_sesion', otra.error);
-  return { sesion: normalizarSesion(otra.data!), nueva: false };
+/** guia_sesion recién creada (los valores por defecto de la tabla). */
+const sesionNueva = (id: string): FilaGuiaSesion => ({
+  evaluacion_id: id,
+  fase_actual: 1,
+  fase_max: 1,
+  residencia_provincia: null,
+  lugares_estudio: [],
+  lugares_no_sabe: false,
+  carreras_en_mente: [],
+  no_sabe_carreras: false,
+  presiones: [],
+  foco_actual: null,
+  llamadas_ia: 0,
+  iniciada_at: new Date().toISOString(),
+  terminada_at: null,
+});
+
+// ---------------------------------------------------------------------
+// Lo que escribe una acción: un lote, guardado con una llamada a guia_guardar (migración 0004)
+// ---------------------------------------------------------------------
+type MensajeNuevo = { id: string; fase: number; rol: RolMensaje; texto: string; accion: Record<string, unknown> | null; objetivo_turno: Objetivo | null };
+type NotaGuardada = Omit<FilaNota, 'activa' | 'created_at'> & { mensaje_id: string | null };
+type Lote = {
+  crear_sesion: boolean;
+  sesion: Partial<FilaGuiaSesion>;
+  terminar: boolean;
+  desactivar: string[];
+  mensajes: MensajeNuevo[];
+  notas: NotaGuardada[];
+};
+const loteVacio = (): Lote => ({ crear_sesion: false, sesion: {}, terminar: false, desactivar: [], mensajes: [], notas: [] });
+
+type Guardado = { sesion_creada: boolean; mensajes: { id: string; created_at: string }[]; notas: { id: string; created_at: string }[] };
+
+const ERROR_OTRA_PESTANA = 'Tu guía cambió en otra pestaña. Recarga la página para ver lo último.';
+
+/** Guarda el lote en una transacción (todo o nada). */
+async function guardar(id: string, lote: Lote): Promise<Guardado> {
+  const vacio =
+    !lote.crear_sesion && !lote.terminar && !lote.desactivar.length && !lote.mensajes.length && !lote.notas.length && !Object.keys(lote.sesion).length;
+  if (vacio) return { sesion_creada: false, mensajes: [], notas: [] };
+  const { data, error } = await db.rpc('guia_guardar', { p_evaluacion: id, p_lote: lote });
+  if (error) {
+    if (error.message === 'guia_terminada') throw new ErrorGuia(409, ERROR_GUIA_TERMINADA);
+    // uq_nota_activa: otra pestaña guardó la misma nota a la vez.
+    if (error.code === '23505') throw new ErrorGuia(409, ERROR_OTRA_PESTANA);
+    throw new Error(`guia_guardar: ${error.message}`);
+  }
+  return data as Guardado;
 }
 
-async function cargar(id: string, ev?: Evaluacion): Promise<Contexto> {
-  const [evaluacion, famRes, notasRes, geo, cat, perfiles, { sesion, nueva }] = await Promise.all([
-    ev ? Promise.resolve(ev) : leerEvaluacionGuia(id),
-    db.from('familia_carrera').select('id, nombre, descripcion, orden, que_se_hace, cursos_tipicos, donde_se_trabaja, peso_r, peso_i, peso_a, peso_s, peso_e, peso_c'),
-    db.from('nota_alumno').select(COLUMNAS_NOTA).eq('evaluacion_id', id).eq('activa', true).order('created_at'),
-    leerGeo(),
-    leerCatalogo(),
-    leerPerfiles(),
-    obtenerSesion(id),
-  ]);
-  falla('familia_carrera', famRes.error);
-  falla('nota_alumno', notasRes.error);
-  // numeric(3,2) puede llegar como texto.
-  const familias = ((famRes.data ?? []) as (FamiliaGuia & Record<`peso_${Letra}`, number | string>)[]).map((f) => ({
-    ...f,
-    peso_r: Number(f.peso_r),
-    peso_i: Number(f.peso_i),
-    peso_a: Number(f.peso_a),
-    peso_s: Number(f.peso_s),
-    peso_e: Number(f.peso_e),
-    peso_c: Number(f.peso_c),
-  }));
-  const notas = (notasRes.data ?? []) as FilaNota[];
-  const rankingTest = rankingFamilias(evaluacion.inicial, familias);
+/** Mensajes del lote ya guardados, con su created_at. */
+function mensajesGuardados(lote: Lote, g: Guardado): MensajeVista[] {
+  const fecha = new Map(g.mensajes.map((m) => [m.id, m.created_at]));
+  return lote.mensajes.map((m) => ({ id: m.id, fase: m.fase, rol: m.rol, texto: m.texto, created_at: fecha.get(m.id) ?? new Date().toISOString() }));
+}
+
+// ---------------------------------------------------------------------
+// Contexto: lo leído + el estado de la agenda (sin consultas)
+// ---------------------------------------------------------------------
+type Contexto = {
+  id: string;
+  base: Base;
+  /** Lo que la acción va a guardar (lo comparten el contexto de antes y el de después). */
+  lote: Lote;
+  ev: Evaluacion;
+  sesion: FilaGuiaSesion;
+  /** true si la sesión no existía y se crea con este lote. */
+  nueva: boolean;
+  familias: FamiliaGuia[];
+  notas: FilaNota[];
+  geo: Geo;
+  cat: CatalogoGuia;
+  /** Nombre de carreras en mente que ya no están en el catálogo visible. */
+  nombresExtra: Record<string, string>;
+  trayectos: Record<string, Trayecto | null>;
+  tarjetas: FilaTarjeta[];
+  agenda: EstadoAgenda;
+  rankingTest: (FamiliaGuia & { afinidad: number })[];
+};
+
+function derivar(base: Base, sesion: FilaGuiaSesion, notas: FilaNota[], nueva: boolean, lote: Lote): Contexto {
+  const { cat } = base;
+  const rankingTest = rankingFamilias(base.ev.inicial, base.familias);
   const familiaTop1Test = rankingTest[0]?.id ?? null;
 
   const lb = lugaresDeBusqueda(sesion);
   const carrerasTop1EnLugares = familiaTop1Test ? carrerasDeFamilia(cat.lista, familiaTop1Test, lb).en.map((c) => c.id) : [];
 
   // familia de las carreras en mente que ya no estén en el catálogo visible
-  const faltan = sesion.carreras_en_mente.filter((c) => !cat.porId.has(c));
   const familiaDeCarrera = { ...cat.familiaDe };
   const nombresExtra: Record<string, string> = {};
-  const trayectosPromesa = sesion.residencia_provincia && lb.length
-    ? db
-        .from('trayecto')
-        .select('origen_provincia, destino_departamento, km, horas, sin_ruta')
-        .eq('origen_provincia', sesion.residencia_provincia)
-        .in('destino_departamento', lb)
-    : Promise.resolve({ data: [], error: null });
-  const extraPromesa = faltan.length
-    ? db.from('carrera').select('id, nombre, familia_id').in('id', faltan)
-    : Promise.resolve({ data: [], error: null });
-  const [trayRes, extraRes] = await Promise.all([trayectosPromesa, extraPromesa]);
-  falla('trayecto', trayRes.error);
-  falla('carrera', extraRes.error);
-  for (const c of (extraRes.data ?? []) as { id: string; nombre: string; familia_id: string | null }[]) {
+  for (const c of base.carrerasMente) {
+    if (cat.porId.has(c.id)) continue;
     familiaDeCarrera[c.id] = c.familia_id;
     nombresExtra[c.id] = c.nombre;
   }
-  const trayectos: Record<string, Trayecto | null> = Object.fromEntries(lb.map((d) => [d, null]));
-  for (const t of (trayRes.data ?? []) as Trayecto[]) {
-    trayectos[t.destino_departamento] = { ...t, km: t.km == null ? null : Number(t.km), horas: t.horas == null ? null : Number(t.horas) };
-  }
+  const prov = sesion.residencia_provincia;
+  const trayectos: Record<string, Trayecto | null> = Object.fromEntries(
+    lb.map((d) => [d, prov ? (base.trayectos.get(`${prov}|${d}`) ?? null) : null]),
+  );
 
   const agendaSinTarjetas: EstadoAgenda = {
     fase: sesion.fase_actual,
@@ -365,36 +539,30 @@ async function cargar(id: string, ev?: Evaluacion): Promise<Contexto> {
     familiaTop1Test,
     carrerasTop1EnLugares,
     tarjetas: [],
-    perfiles,
+    perfiles: base.perfiles,
   };
 
   // Tarjetas de los focos (propias y de sus familias) y las ya reaccionadas.
-  const focos = focosFase2(agendaSinTarjetas);
-  const familiasFocos = unicos(focos.map((c) => familiaDeCarrera[c]).filter((f): f is string => !!f));
-  const reaccionadas = unicos(notas.filter((n) => n.tipo === 'reaccion' && n.tarjeta_id).map((n) => n.tarjeta_id!));
-  const consultas = [
-    focos.length ? db.from('tarjeta_realidad').select(COLUMNAS_TARJETA).eq('activa', true).in('carrera_id', focos) : null,
-    familiasFocos.length
-      ? db.from('tarjeta_realidad').select(COLUMNAS_TARJETA).eq('activa', true).is('carrera_id', null).in('familia_id', familiasFocos)
-      : null,
-    reaccionadas.length ? db.from('tarjeta_realidad').select(COLUMNAS_TARJETA).in('id', reaccionadas) : null,
-  ];
-  const resultados = await Promise.all(consultas.map((q) => q ?? Promise.resolve({ data: [], error: null })));
+  const focos = new Set(focosFase2(agendaSinTarjetas));
+  const familiasFocos = new Set([...focos].map((c) => familiaDeCarrera[c]).filter((f): f is string => !!f));
+  const reaccionadas = new Set(notas.filter((n) => n.tipo === 'reaccion' && n.tarjeta_id).map((n) => n.tarjeta_id!));
   const porId = new Map<string, FilaTarjeta>();
-  for (const r of resultados) {
-    falla('tarjeta_realidad', r.error);
-    for (const t of (r.data ?? []) as FilaTarjeta[]) porId.set(t.id, t);
+  for (const t of base.tarjetas) {
+    if ((t.carrera_id && focos.has(t.carrera_id)) || (!t.carrera_id && familiasFocos.has(t.familia_id)) || reaccionadas.has(t.id)) porId.set(t.id, t);
   }
+  for (const t of base.tarjetasReaccionadas) if (reaccionadas.has(t.id) && !porId.has(t.id)) porId.set(t.id, t);
   const tarjetas = [...porId.values()];
 
   return {
-    id,
-    ev: evaluacion,
+    id: base.id,
+    base,
+    lote,
+    ev: base.ev,
     sesion,
     nueva,
-    familias,
+    familias: base.familias,
     notas,
-    geo,
+    geo: base.geo,
     cat,
     nombresExtra,
     trayectos,
@@ -402,6 +570,26 @@ async function cargar(id: string, ev?: Evaluacion): Promise<Contexto> {
     agenda: { ...agendaSinTarjetas, tarjetas },
     rankingTest,
   };
+}
+
+/** El contexto como queda después del lote, sin volver a leer la base. */
+function despuesDelLote(antes: Contexto): Contexto {
+  const { lote } = antes;
+  const sesion = normalizarSesion({
+    ...antes.sesion,
+    ...lote.sesion,
+    terminada_at: lote.terminar ? new Date().toISOString() : antes.sesion.terminada_at,
+  });
+  const fuera = new Set(lote.desactivar);
+  const ahora = new Date().toISOString();
+  const notas: FilaNota[] = [
+    ...antes.notas.filter((n) => !fuera.has(n.id)),
+    ...lote.notas.map(({ mensaje_id, ...n }) => {
+      void mensaje_id;
+      return { ...n, activa: true, created_at: ahora };
+    }),
+  ];
+  return derivar(antes.base, sesion, notas, false, lote);
 }
 
 const rankingDe = (ctx: Contexto) =>
@@ -412,16 +600,8 @@ const rankingDe = (ctx: Contexto) =>
   });
 
 // ---------------------------------------------------------------------
-// Fase 2: datos clave del foco y fuentes de sus tarjetas
+// Fase 2: datos clave del foco y fuentes de sus tarjetas (de la caché)
 // ---------------------------------------------------------------------
-type FilaHecho = {
-  id: string;
-  atributo_clave: string;
-  valor: unknown;
-  texto_corto: string;
-  url: string | null;
-  fuente_nombre: string;
-};
 type Extras = {
   datos: LienzoFase2['datos'] | null;
   /** id de hecho → nombre de la fuente (para las tarjetas del foco). */
@@ -452,49 +632,31 @@ function duracionDe(hechos: FilaHecho[]): DatoClave | null {
   };
 }
 
-async function cargarExtras(ctx: Contexto): Promise<Extras> {
+function calcularExtras(ctx: Contexto): Extras {
   const foco = ctx.sesion.fase_actual >= 2 ? focoVigente(ctx.agenda) : null;
   if (!foco) return { datos: null, fuentes: {} };
+  const { hechos } = ctx.base;
   const porId = new Map(ctx.tarjetas.map((t) => [t.id, t]));
   const hechoIds = unicos(tarjetasDelFoco(foco, ctx.agenda).slice(0, 6).flatMap((t) => porId.get(t.id)?.hechos ?? []));
-  const nombresCatalogo = lugaresDeBusqueda(ctx.sesion).map((d) => ctx.geo.nombreCatalogo.get(d)).filter((x): x is string => !!x);
-
-  const [carreraRes, ofertasRes, fuentesRes] = await Promise.all([
-    db
-      .from('v_hechos_vigentes')
-      .select('id, atributo_clave, valor, texto_corto, url, fuente_nombre')
-      .eq('carrera_id', foco)
-      .in('atributo_clave', ['servicio_post_egreso', 'ingreso_egresados']),
-    nombresCatalogo.length
-      ? db.from('v_catalogo').select('oferta_id').eq('carrera_id', foco).in('departamento', nombresCatalogo)
-      : Promise.resolve({ data: [], error: null }),
-    hechoIds.length
-      ? db.from('v_hechos_vigentes').select('id, fuente_nombre').in('id', hechoIds)
-      : Promise.resolve({ data: [], error: null }),
-  ]);
-  falla('v_hechos_vigentes', carreraRes.error);
-  falla('v_catalogo', ofertasRes.error);
-  falla('v_hechos_vigentes · fuentes', fuentesRes.error);
-
-  const ofertas = unicos(((ofertasRes.data ?? []) as { oferta_id: string }[]).map((o) => o.oferta_id));
-  const duraciones: FilaHecho[] = [];
-  for (const l of lotes(ofertas)) {
-    const r = await db
-      .from('v_hechos_vigentes')
-      .select('id, atributo_clave, valor, texto_corto, url, fuente_nombre')
-      .eq('atributo_clave', 'duracion_anios')
-      .in('oferta_id', l);
-    falla('v_hechos_vigentes · duración', r.error);
-    duraciones.push(...((r.data ?? []) as FilaHecho[]));
+  const nombresCatalogo = new Set(
+    lugaresDeBusqueda(ctx.sesion)
+      .map((d) => ctx.geo.nombreCatalogo.get(d))
+      .filter((x): x is string => !!x),
+  );
+  const duraciones = hechos.duraciones.filter((d) => d.carrera_id === foco && nombresCatalogo.has(d.departamento)).map((d) => d.hecho);
+  const deCarrera = hechos.deCarrera.get(foco) ?? [];
+  const fuentes: Record<string, string> = {};
+  for (const h of hechoIds) {
+    const x = hechos.porId.get(h);
+    if (x) fuentes[h] = x.fuente_nombre;
   }
-  const deCarrera = (carreraRes.data ?? []) as FilaHecho[];
   return {
     datos: {
       duracion: duracionDe(duraciones),
       despues_de_egresar: datoDe(deCarrera.filter((h) => h.atributo_clave === 'servicio_post_egreso')),
       ingreso_egresados: datoDe(deCarrera.filter((h) => h.atributo_clave === 'ingreso_egresados')),
     },
-    fuentes: Object.fromEntries(((fuentesRes.data ?? []) as { id: string; fuente_nombre: string }[]).map((h) => [h.id, h.fuente_nombre])),
+    fuentes,
   };
 }
 
@@ -582,17 +744,6 @@ function textoCierre(ctx: Contexto, top3: { id: string; nombre: string }[]): str
   const enMente = ctx.sesion.carreras_en_mente.map((c) => nombreCarrera(ctx, c));
   const inicio = enMente.length ? `Empezaste con ${lista(enMente)}.` : 'Empezaste sin carreras en mente.';
   return `${inicio} Tu test apuntaba a ${ctx.rankingTest[0]?.nombre ?? 'tu familia más afín'}. Después de conocer la realidad, tus familias más afines son ${lista(top3.map((f) => f.nombre))}.`;
-}
-
-async function leerMensajes(id: string): Promise<MensajeVista[]> {
-  const { data, error } = await db
-    .from('mensaje_guia')
-    .select('id, fase, rol, texto, created_at')
-    .eq('evaluacion_id', id)
-    .order('created_at')
-    .limit(1000);
-  falla('mensaje_guia', error);
-  return (data ?? []) as MensajeVista[];
 }
 
 function armar(ctx: Contexto, extras: Extras, mensajes: MensajeVista[]): EstadoGuia {
@@ -742,6 +893,7 @@ function armar(ctx: Contexto, extras: Extras, mensajes: MensajeVista[]): EstadoG
       fase === 1 ? vistaPendientes(pendientesFase1(agenda), t) : foco ? vistaPendientes(pendientesFoco(foco, agenda), t) : [],
     siguiente: {
       objetivo: siguiente,
+      clave: claveObjetivo(siguiente),
       etiqueta: etiquetaPendiente(siguiente, t),
       pregunta: preguntaDe(siguiente, t),
       sugerencias: sugerenciasDe(siguiente, t).map(({ id, texto }) => ({ id, texto })),
@@ -754,43 +906,36 @@ function armar(ctx: Contexto, extras: Extras, mensajes: MensajeVista[]): EstadoG
 }
 
 // ---------------------------------------------------------------------
-// Mensajes y notas
+// Mensajes y notas: van al lote de la acción y se guardan juntos al final (guardar)
 // ---------------------------------------------------------------------
-async function registrar(
+function registrar(
   ctx: Contexto,
   rol: RolMensaje,
   texto: string,
   extra: { fase?: number; accion?: Record<string, unknown>; objetivo_turno?: Objetivo | null } = {},
-): Promise<string> {
-  const { data, error } = await db
-    .from('mensaje_guia')
-    .insert({
-      evaluacion_id: ctx.id,
-      fase: Math.min(Math.max(extra.fase ?? ctx.sesion.fase_actual, 1), 5),
-      rol,
-      texto,
-      accion: extra.accion ?? null,
-      objetivo_turno: extra.objetivo_turno ?? null,
-    })
-    .select('id')
-    .single<{ id: string }>();
-  falla('mensaje_guia', error);
-  return data!.id;
+): string {
+  const id = crypto.randomUUID();
+  ctx.lote.mensajes.push({
+    id,
+    fase: Math.min(Math.max(extra.fase ?? ctx.sesion.fase_actual, 1), 5),
+    rol,
+    texto,
+    accion: extra.accion ?? null,
+    objetivo_turno: extra.objetivo_turno ?? null,
+  });
+  return id;
 }
 
 type NotaNueva = Partial<Omit<FilaNota, 'id' | 'activa' | 'created_at'>> & { tipo: FilaNota['tipo']; origen: FilaNota['origen'] };
 
 /**
- * Guarda una nota activa nueva. Si hay una previa, la desactiva primero (índice
- * uq_nota_activa) y la nueva queda con reemplaza_a. Sin transacciones: si el insert
- * falla, la previa se reactiva.
+ * Nota activa nueva. Si hay una previa, se desactiva en el mismo lote (índice uq_nota_activa)
+ * y la nueva queda con reemplaza_a. guia_guardar lo hace en una transacción.
  */
-async function guardarNota(ctx: Contexto, nueva: NotaNueva, previa: FilaNota | null, mensajeId: string) {
-  if (previa) {
-    const { error } = await db.from('nota_alumno').update({ activa: false }).eq('id', previa.id).eq('activa', true);
-    falla('nota_alumno · desactivar', error);
-  }
-  const { error } = await db.from('nota_alumno').insert({
+function guardarNota(ctx: Contexto, nueva: NotaNueva, previa: FilaNota | null, mensajeId: string) {
+  if (previa) ctx.lote.desactivar.push(previa.id);
+  ctx.lote.notas.push({
+    id: crypto.randomUUID(),
     departamento: null,
     carrera_id: null,
     tarjeta_id: null,
@@ -800,114 +945,117 @@ async function guardarNota(ctx: Contexto, nueva: NotaNueva, previa: FilaNota | n
     resumen: null,
     cita: null,
     ...nueva,
-    evaluacion_id: ctx.id,
     reemplaza_a: previa?.id ?? null,
     mensaje_id: mensajeId,
   });
-  if (error) {
-    if (previa) await db.from('nota_alumno').update({ activa: true }).eq('id', previa.id);
-    throw new Error(`nota_alumno: ${error.message}`);
-  }
 }
 
-async function desactivar(ids: string[]) {
-  if (!ids.length) return;
-  const { error } = await db.from('nota_alumno').update({ activa: false }).in('id', ids);
-  falla('nota_alumno · desactivar', error);
+function desactivar(ctx: Contexto, ids: string[]) {
+  ctx.lote.desactivar.push(...ids);
 }
 
-async function actualizarSesion(ctx: Contexto, cambios: Partial<FilaGuiaSesion>) {
-  const { error } = await db.from('guia_sesion').update(cambios).eq('evaluacion_id', ctx.id);
-  falla('guia_sesion', error);
+function actualizarSesion(ctx: Contexto, cambios: Partial<FilaGuiaSesion>) {
+  Object.assign(ctx.lote.sesion, cambios);
 }
 
 // ---------------------------------------------------------------------
 // API pública
 // ---------------------------------------------------------------------
-/** Primer GET: saludo y primera pregunta (texto de respaldo, sin IA). */
-async function saludar(ctx: Contexto, extras: Extras) {
+/** Primera visita: saludo y primera pregunta (texto de respaldo, sin IA). */
+function saludar(ctx: Contexto, extras: Extras) {
+  ctx.lote.crear_sesion = true;
   const top3 = ctx.rankingTest.slice(0, 3).map((f) => f.nombre);
-  for (const texto of saludoInicial(codigoHolland(ctx.ev.inicial), top3)) await registrar(ctx, 'ia', texto);
+  for (const texto of saludoInicial(codigoHolland(ctx.ev.inicial), top3)) registrar(ctx, 'ia', texto);
   const obj = siguientePendiente(ctx.agenda);
-  await registrar(ctx, 'ia', preguntaDe(obj, contextoTextos(ctx, extras)), { objetivo_turno: obj });
+  registrar(ctx, 'ia', preguntaDe(obj, contextoTextos(ctx, extras)), { objetivo_turno: obj });
 }
 
-/** GET /api/guia/estado: crea la sesión si no existe y devuelve el estado completo. */
-export async function estadoGuia(id: string): Promise<EstadoGuia> {
-  const ev = await leerEvaluacionGuia(id);
-  exigirEnCurso(ev);
-  const ctx = await cargar(id, ev);
-  const extras = await cargarExtras(ctx);
-  if (ctx.nueva) await saludar(ctx, extras);
-  return armar(ctx, extras, await leerMensajes(id));
+/**
+ * GET /api/guia/estado: el estado completo con los últimos MENSAJES_INICIALES mensajes de cada
+ * fase. Una lectura; en la primera visita, también una escritura (sesión, saludo y pregunta).
+ */
+export async function estadoGuia(id: string, reintento = false): Promise<EstadoGuia> {
+  const base = await leerBase(id, MENSAJES_INICIALES);
+  exigirEnCurso(base.ev);
+  const ctx = derivar(base, base.sesion ?? sesionNueva(id), base.notas, !base.sesion, loteVacio());
+  const extras = calcularExtras(ctx);
+  if (!ctx.nueva) return armar(ctx, extras, base.mensajes);
+  saludar(ctx, extras);
+  const g = await guardar(id, ctx.lote);
+  if (!g.sesion_creada) {
+    // Otra pestaña la creó (y saludó) primero: se lee la suya.
+    if (reintento) throw new Error('guia_sesion: no se pudo crear ni leer');
+    return estadoGuia(id, true);
+  }
+  return armar(ctx, extras, mensajesGuardados(ctx.lote, g));
 }
 
 /** GET /api/guia/carreras?q=: buscador nacional con la oferta en los lugares del alumno. */
 export async function buscarCarrerasGuia(id: string, q: string): Promise<CarreraVista[]> {
-  const ev = await leerEvaluacionGuia(id);
-  exigirEnCurso(ev);
-  const [geo, cat, s, fam] = await Promise.all([
-    leerGeo(),
-    leerCatalogo(),
-    db.from('guia_sesion').select('residencia_provincia, lugares_estudio, carreras_en_mente').eq('evaluacion_id', id).maybeSingle(),
-    db.from('familia_carrera').select('id, nombre'),
-  ]);
-  falla('guia_sesion', s.error);
-  falla('familia_carrera', fam.error);
-  const sesion = (s.data ?? { residencia_provincia: null, lugares_estudio: [], carreras_en_mente: [] }) as Pick<
-    FilaGuiaSesion,
-    'residencia_provincia' | 'lugares_estudio' | 'carreras_en_mente'
-  >;
-  const lb = lugaresDeBusqueda({ residencia_provincia: sesion.residencia_provincia, lugares_estudio: (sesion.lugares_estudio ?? []).map((x) => x.trim()) });
-  const nombres = Object.fromEntries(geo.departamentos.map((d) => [d.codigo, d.nombre]));
-  const familias = new Map(((fam.data ?? []) as { id: string; nombre: string }[]).map((f) => [f.id, f.nombre]));
-  const enMente = Array.isArray(sesion.carreras_en_mente) ? sesion.carreras_en_mente : [];
-  return buscarCarreras(cat.lista, q, lb).map((c) => ({
+  const base = await leerBase(id, 0);
+  exigirEnCurso(base.ev);
+  const sesion = base.sesion ?? sesionNueva(id);
+  const lb = lugaresDeBusqueda(sesion);
+  const nombres = Object.fromEntries(base.geo.departamentos.map((d) => [d.codigo, d.nombre]));
+  const familias = new Map(base.familias.map((f) => [f.id, f.nombre]));
+  return buscarCarreras(base.cat.lista, q, lb).map((c) => ({
     id: c.id,
     nombre: c.nombre,
     familia_id: c.familia_id,
     familia: c.familia_id ? (familias.get(c.familia_id) ?? null) : null,
     oferta: ofertaEnLugares(c, lb, nombres),
-    en_mente: enMente.includes(c.id),
+    en_mente: sesion.carreras_en_mente.includes(c.id),
   }));
 }
 
 type Efectos = { mensajesIa: string[]; preguntarDeNuevo: boolean; redirigir?: string };
 
-const clave = (o: Objetivo) => JSON.stringify(o);
-
-/** POST /api/guia/accion: aplica la acción, deja los mensajes y devuelve el estado completo. */
-export async function ejecutarAccion(id: string, accion: Accion): Promise<EstadoGuia> {
-  const ev = await leerEvaluacionGuia(id);
-  exigirEnCurso(ev);
-  const antes = await cargar(id, ev);
+/**
+ * POST /api/guia/accion: aplica la acción y devuelve el estado completo con SOLO los mensajes
+ * nuevos de esta acción. Una lectura (guia_contexto) y una escritura (guia_guardar): el estado
+ * de después se calcula en memoria con lo que se va a guardar, sin volver a leer.
+ */
+export async function ejecutarAccion(id: string, accion: Accion, reintento = false): Promise<EstadoGuia> {
+  const base = await leerBase(id, 0);
+  exigirEnCurso(base.ev);
+  const antes = derivar(base, base.sesion ?? sesionNueva(id), base.notas, !base.sesion, loteVacio());
   if (antes.sesion.terminada_at) throw new ErrorGuia(409, ERROR_GUIA_TERMINADA);
-  const extrasAntes = await cargarExtras(antes);
-  if (antes.nueva) await saludar(antes, extrasAntes);
+  const extrasAntes = calcularExtras(antes);
+  if (antes.nueva) saludar(antes, extrasAntes);
   const objAntes = siguientePendiente(antes.agenda);
   const efectos: Efectos = { mensajesIa: [], preguntarDeNuevo: false };
 
   await aplicar(antes, extrasAntes, accion, efectos);
 
-  const despues = await cargar(id, ev);
-  const extras = await cargarExtras(despues);
+  const despues = despuesDelLote(antes);
+  const extras = calcularExtras(despues);
 
   // Eventos de ranking («Salud −8») por cada familia cuyo ajuste cambió.
   const previo = new Map(rankingDe(antes).map((f) => [f.id, f.ajuste]));
   for (const f of rankingDe(despues)) {
     const dif = f.ajuste - (previo.get(f.id) ?? 0);
-    if (dif) await registrar(despues, 'sistema', `${f.nombre} ${dif > 0 ? '+' : '−'}${Math.abs(dif)}`);
+    if (dif) registrar(despues, 'sistema', `${f.nombre} ${dif > 0 ? '+' : '−'}${Math.abs(dif)}`);
   }
-  for (const texto of efectos.mensajesIa) await registrar(despues, 'ia', texto);
+  for (const texto of efectos.mensajesIa) registrar(despues, 'ia', texto);
 
   // Si cambió lo que toca preguntar, Rumbo lo pregunta (texto de respaldo mientras no haya IA).
   const objDespues = siguientePendiente(despues.agenda);
   const cambioFase = despues.sesion.fase_actual !== antes.sesion.fase_actual;
-  if (!despues.sesion.terminada_at && (efectos.preguntarDeNuevo || cambioFase || clave(objDespues) !== clave(objAntes))) {
-    await registrar(despues, 'ia', preguntaDe(objDespues, contextoTextos(despues, extras)), { objetivo_turno: objDespues });
+  if (!despues.sesion.terminada_at && (efectos.preguntarDeNuevo || cambioFase || claveObjetivo(objDespues) !== claveObjetivo(objAntes))) {
+    registrar(despues, 'ia', preguntaDe(objDespues, contextoTextos(despues, extras)), { objetivo_turno: objDespues });
   }
 
-  const estado = armar(despues, extras, await leerMensajes(id));
+  const g = await guardar(id, despues.lote);
+  if (antes.nueva && !g.sesion_creada) {
+    // Otra pestaña creó la sesión a la vez: no se guardó nada; se repite sobre la suya.
+    if (reintento) throw new Error('guia_sesion: no se pudo crear ni leer');
+    return ejecutarAccion(id, accion, true);
+  }
+  // Las notas nuevas llevan la hora con que quedaron guardadas.
+  const fechas = new Map(g.notas.map((n) => [n.id, n.created_at]));
+  for (const n of despues.notas) n.created_at = fechas.get(n.id) ?? n.created_at;
+
+  const estado = armar(despues, extras, mensajesGuardados(despues.lote, g));
   return efectos.redirigir ? { ...estado, redirigir: efectos.redirigir } : estado;
 }
 
@@ -923,10 +1071,10 @@ async function aplicar(ctx: Contexto, extras: Extras, a: Accion, ef: Efectos): P
       const prov = ctx.geo.provPorCodigo.get(a.provincia);
       if (!prov) throw new ErrorGuia(404, 'No encontramos esa provincia.');
       const cambia = sesion.residencia_provincia !== a.provincia;
-      await actualizarSesion(ctx, { residencia_provincia: a.provincia });
+      actualizarSesion(ctx, { residencia_provincia: a.provincia });
       // Con otra residencia cambian todos los trayectos: lo que dijo de la lejanía ya no aplica.
-      if (cambia) await desactivar(activasDe((n) => n.tipo === 'lugar').map((n) => n.id));
-      await evento(`Vives en ${prov.nombre}, ${nombreDep(ctx, prov.departamento_codigo)}`);
+      if (cambia) desactivar(ctx, activasDe((n) => n.tipo === 'lugar').map((n) => n.id));
+      evento(`Vives en ${prov.nombre}, ${nombreDep(ctx, prov.departamento_codigo)}`);
       return;
     }
     case 'agregar_lugar': {
@@ -938,26 +1086,26 @@ async function aplicar(ctx: Contexto, extras: Extras, a: Accion, ef: Efectos): P
         throw new ErrorGuia(400, `Puedes elegir hasta ${MAX_LUGARES} lugares. Quita uno para añadir otro.`);
       }
       // El check lugares_o_no_sabe exige apagar «Todavía no sé» en la misma operación.
-      await actualizarSesion(ctx, { lugares_estudio: [...sesion.lugares_estudio, a.departamento], lugares_no_sabe: false });
-      await evento(`Añadiste ${dep.nombre} a tus lugares`);
+      actualizarSesion(ctx, { lugares_estudio: [...sesion.lugares_estudio, a.departamento], lugares_no_sabe: false });
+      evento(`Añadiste ${dep.nombre} a tus lugares`);
       return;
     }
     case 'quitar_lugar': {
       if (!sesion.lugares_estudio.includes(a.departamento)) {
         throw new ErrorGuia(400, `${nombreDep(ctx, a.departamento)} no está entre tus lugares.`);
       }
-      await actualizarSesion(ctx, { lugares_estudio: sesion.lugares_estudio.filter((d) => d !== a.departamento) });
-      await desactivar(activasDe((n) => n.tipo === 'lugar' && n.departamento?.trim() === a.departamento).map((n) => n.id));
-      await evento(`Quitaste ${nombreDep(ctx, a.departamento)} de tus lugares`);
+      actualizarSesion(ctx, { lugares_estudio: sesion.lugares_estudio.filter((d) => d !== a.departamento) });
+      desactivar(ctx, activasDe((n) => n.tipo === 'lugar' && n.departamento?.trim() === a.departamento).map((n) => n.id));
+      evento(`Quitaste ${nombreDep(ctx, a.departamento)} de tus lugares`);
       return;
     }
     case 'lugares_no_sabe': {
       if (a.valor && sesion.lugares_estudio.length) {
         throw new ErrorGuia(400, 'Para marcar «Todavía no sé», primero quita los lugares que ya elegiste.');
       }
-      await actualizarSesion(ctx, { lugares_no_sabe: a.valor });
+      actualizarSesion(ctx, { lugares_no_sabe: a.valor });
       const res = ctx.sesion.residencia_provincia ? ctx.geo.provPorCodigo.get(ctx.sesion.residencia_provincia) : undefined;
-      await evento(a.valor ? 'Todavía no sabes dónde estudiarías' : 'Quitaste «Todavía no sé» de tus lugares');
+      evento(a.valor ? 'Todavía no sabes dónde estudiarías' : 'Quitaste «Todavía no sé» de tus lugares');
       if (a.valor && res) {
         ef.mensajesIa.push(
           `Está bien. Por ahora te muestro carreras de ${nombreDep(ctx, res.departamento_codigo)}. Puedes añadir lugares cuando quieras.`,
@@ -973,8 +1121,8 @@ async function aplicar(ctx: Contexto, extras: Extras, a: Accion, ef: Efectos): P
         throw new ErrorGuia(400, `Puedes tener hasta ${MAX_CARRERAS_EN_MENTE} carreras en mente. Quita una para añadir otra.`);
       }
       // El check carreras_o_no_sabe exige apagar «Todavía no sé» en la misma operación.
-      await actualizarSesion(ctx, { carreras_en_mente: [...sesion.carreras_en_mente, c.id], no_sabe_carreras: false });
-      await evento(`Añadiste ${c.nombre} a tus carreras`);
+      actualizarSesion(ctx, { carreras_en_mente: [...sesion.carreras_en_mente, c.id], no_sabe_carreras: false });
+      evento(`Añadiste ${c.nombre} a tus carreras`);
       return;
     }
     case 'quitar_carrera': {
@@ -982,7 +1130,7 @@ async function aplicar(ctx: Contexto, extras: Extras, a: Accion, ef: Efectos): P
         throw new ErrorGuia(400, `${nombreCarrera(ctx, a.carrera_id)} no está entre tus carreras.`);
       }
       const restantes = sesion.carreras_en_mente.filter((c) => c !== a.carrera_id);
-      await actualizarSesion(ctx, {
+      actualizarSesion(ctx, {
         carreras_en_mente: restantes,
         ...(sesion.foco_actual === a.carrera_id ? { foco_actual: null } : {}),
       });
@@ -990,22 +1138,22 @@ async function aplicar(ctx: Contexto, extras: Extras, a: Accion, ef: Efectos): P
       // tarjetas que sigue mostrando otro foco (una tarjeta de familia compartida).
       const nuevoEstado: EstadoAgenda = { ...agenda, carreras_en_mente: restantes };
       const siguenVisibles = new Set(focosFase2(nuevoEstado).flatMap((f) => tarjetasDelFoco(f, nuevoEstado).slice(0, 6).map((t) => t.id)));
-      await desactivar(
+      desactivar(ctx, 
         activasDe(
           (n) =>
             n.carrera_id === a.carrera_id &&
             (n.tipo === 'motivo_carrera' || (n.tipo === 'reaccion' && !siguenVisibles.has(n.tarjeta_id ?? ''))),
         ).map((n) => n.id),
       );
-      await evento(`Quitaste ${nombreCarrera(ctx, a.carrera_id)} de tus carreras`);
+      evento(`Quitaste ${nombreCarrera(ctx, a.carrera_id)} de tus carreras`);
       return;
     }
     case 'no_sabe_carreras': {
       if (a.valor && sesion.carreras_en_mente.length) {
         throw new ErrorGuia(400, 'Para marcar «Todavía no sé», primero quita las carreras que ya elegiste.');
       }
-      await actualizarSesion(ctx, { no_sabe_carreras: a.valor });
-      await evento(a.valor ? 'Todavía no sabes qué carreras te interesan' : 'Quitaste «Todavía no sé» de tus carreras');
+      actualizarSesion(ctx, { no_sabe_carreras: a.valor });
+      evento(a.valor ? 'Todavía no sabes qué carreras te interesan' : 'Quitaste «Todavía no sé» de tus carreras');
       if (a.valor) {
         ef.mensajesIa.push('No pasa nada. Mira las familias más afines y añade una o dos que te den curiosidad; no es un compromiso.');
       }
@@ -1013,10 +1161,10 @@ async function aplicar(ctx: Contexto, extras: Extras, a: Accion, ef: Efectos): P
     }
     case 'presiones': {
       const quitadas = sesion.presiones.filter((p) => !a.lista.includes(p));
-      await actualizarSesion(ctx, { presiones: a.lista });
-      await desactivar(activasDe((n) => n.tipo === 'presion' && ((quitadas as string[]).includes(n.presion ?? "") || a.lista.includes('nada'))).map((n) => n.id));
+      actualizarSesion(ctx, { presiones: a.lista });
+      desactivar(ctx, activasDe((n) => n.tipo === 'presion' && ((quitadas as string[]).includes(n.presion ?? "") || a.lista.includes('nada'))).map((n) => n.id));
       const conNota = a.lista.filter((p) => p !== 'nada');
-      await evento(
+      evento(
         a.lista.includes('nada')
           ? 'Marcaste que nada en especial te presiona'
           : conNota.length
@@ -1027,8 +1175,8 @@ async function aplicar(ctx: Contexto, extras: Extras, a: Accion, ef: Efectos): P
     }
     case 'cambiar_foco': {
       if (!focosFase2(agenda).includes(a.carrera_id)) throw new ErrorGuia(400, 'Esa carrera no está entre las que revisas en la fase 2.');
-      await actualizarSesion(ctx, { foco_actual: a.carrera_id });
-      await evento(`Ahora ves ${nombreCarrera(ctx, a.carrera_id)}`);
+      actualizarSesion(ctx, { foco_actual: a.carrera_id });
+      evento(`Ahora ves ${nombreCarrera(ctx, a.carrera_id)}`);
       return;
     }
     case 'reaccion': {
@@ -1043,12 +1191,12 @@ async function aplicar(ctx: Contexto, extras: Extras, a: Accion, ef: Efectos): P
       const carrera = a.carrera_id ?? (vigente && focos.includes(vigente) ? vigente : focos[0]);
       const titulo = ctx.tarjetas.find((t) => t.id === a.tarjeta_id)?.titulo ?? '';
       const previa = activasDe((n) => n.tipo === 'reaccion' && n.tarjeta_id === a.tarjeta_id).at(-1) ?? null;
-      const msg = await evento(`Reaccionaste a «${titulo}»: ${ETIQUETA_REACCION[a.valor as ValorReaccion]}`);
+      const msg = evento(`Reaccionaste a «${titulo}»: ${ETIQUETA_REACCION[a.valor as ValorReaccion]}`);
       // Con la misma reacción no hay versión nueva; con otra, el porqué se vuelve a preguntar.
       if (!previa || previa.valor !== a.valor) {
-        await guardarNota(ctx, { tipo: 'reaccion', tarjeta_id: a.tarjeta_id, carrera_id: carrera, valor: a.valor, origen: 'ia' }, previa, msg);
+        guardarNota(ctx, { tipo: 'reaccion', tarjeta_id: a.tarjeta_id, carrera_id: carrera, valor: a.valor, origen: 'ia' }, previa, msg);
       }
-      if (sesion.foco_actual !== carrera && sesion.fase_actual >= 2) await actualizarSesion(ctx, { foco_actual: carrera });
+      if (sesion.foco_actual !== carrera && sesion.fase_actual >= 2) actualizarSesion(ctx, { foco_actual: carrera });
       return;
     }
     case 'editar_nota': {
@@ -1069,8 +1217,8 @@ async function aplicar(ctx: Contexto, extras: Extras, a: Accion, ef: Efectos): P
       }
       const resumen = a.resumen ?? n.resumen;
       if (resumen === n.resumen && valor === n.valor) throw new ErrorGuia(400, 'No cambiaste nada en la nota.');
-      const msg = await evento('Corregiste lo que entendió Rumbo');
-      await guardarNota(
+      const msg = evento('Corregiste lo que entendió Rumbo');
+      guardarNota(
         ctx,
         {
           tipo: n.tipo,
@@ -1092,9 +1240,10 @@ async function aplicar(ctx: Contexto, extras: Extras, a: Accion, ef: Efectos): P
     case 'sugerencia': {
       const objetivo = siguientePendiente(agenda);
       const t = contextoTextos(ctx, extras);
-      const s = sugerenciasDe(objetivo, t).find((x) => x.id === a.id);
-      if (!s) throw new ErrorGuia(409, 'Esa sugerencia ya no corresponde a lo que toca ahora. Mira la pregunta más reciente.');
-      await registrar(ctx, 'participante', s.texto, { accion: a as unknown as Record<string, unknown>, objetivo_turno: objetivo });
+      // Solo si sigue siendo la pregunta a la que respondió: un clic viejo no se guarda en otra.
+      const s = elegirSugerencia(objetivo, t, a.id, a.para);
+      if (!s) throw new ErrorGuia(409, SUGERENCIA_VENCIDA);
+      registrar(ctx, 'participante', s.texto, { accion: a as unknown as Record<string, unknown>, objetivo_turno: objetivo });
 
       if (s.efecto.tipo === 'pregunta') {
         ef.mensajesIa.push(s.efecto.respuesta);
@@ -1125,8 +1274,8 @@ async function aplicar(ctx: Contexto, extras: Extras, a: Accion, ef: Efectos): P
       switch (objetivo.tipo) {
         case 'lejania': {
           const previa = activasDe((n) => n.tipo === 'lugar' && n.departamento?.trim() === objetivo.departamento).at(-1) ?? null;
-          const msg = await evento(`Anotado en ${nombreDep(ctx, objetivo.departamento)}: cómo te sientes con la distancia`);
-          await guardarNota(ctx, { ...base, tipo: 'lugar', departamento: objetivo.departamento, valor }, previa, msg);
+          const msg = evento(`Anotado en ${nombreDep(ctx, objetivo.departamento)}: cómo te sientes con la distancia`);
+          guardarNota(ctx, { ...base, tipo: 'lugar', departamento: objetivo.departamento, valor }, previa, msg);
           if (valor === 'no_me_iria') {
             ef.mensajesIa.push(
               `Entendido. Si quieres, quita ${nombreDep(ctx, objetivo.departamento)} de tus lugares; también puedes dejarlo para comparar.`,
@@ -1136,22 +1285,22 @@ async function aplicar(ctx: Contexto, extras: Extras, a: Accion, ef: Efectos): P
         }
         case 'motivo': {
           const previa = activasDe((n) => n.tipo === 'motivo_carrera' && n.carrera_id === objetivo.carrera_id).at(-1) ?? null;
-          const msg = await evento(`Anotado: por qué ${nombreCarrera(ctx, objetivo.carrera_id)}`);
-          await guardarNota(ctx, { ...base, tipo: 'motivo_carrera', carrera_id: objetivo.carrera_id }, previa, msg);
+          const msg = evento(`Anotado: por qué ${nombreCarrera(ctx, objetivo.carrera_id)}`);
+          guardarNota(ctx, { ...base, tipo: 'motivo_carrera', carrera_id: objetivo.carrera_id }, previa, msg);
           return;
         }
         case 'presion': {
           const previa = activasDe((n) => n.tipo === 'presion' && n.presion === objetivo.presion).at(-1) ?? null;
-          const msg = await evento(`Anotado en «Lo que te presiona»: ${ETIQUETA_PRESION[objetivo.presion].toLocaleLowerCase('es')}`);
-          await guardarNota(ctx, { ...base, tipo: 'presion', presion: objetivo.presion }, previa, msg);
+          const msg = evento(`Anotado en «Lo que te presiona»: ${ETIQUETA_PRESION[objetivo.presion].toLocaleLowerCase('es')}`);
+          guardarNota(ctx, { ...base, tipo: 'presion', presion: objetivo.presion }, previa, msg);
           return;
         }
         case 'porque': {
           const previa = activasDe((n) => n.tipo === 'reaccion' && n.tarjeta_id === objetivo.tarjeta_id).at(-1);
           if (!previa) throw new ErrorGuia(409, 'Primero elige una reacción en la tarjeta.');
-          const msg = await evento(`Anotado tu porqué de «${t.tarjetas[objetivo.tarjeta_id] ?? ''}»`);
+          const msg = evento(`Anotado tu porqué de «${t.tarjetas[objetivo.tarjeta_id] ?? ''}»`);
           // El porqué es una versión nueva de la nota reaccion, con el mismo valor.
-          await guardarNota(
+          guardarNota(
             ctx,
             { ...base, tipo: 'reaccion', tarjeta_id: previa.tarjeta_id, carrera_id: previa.carrera_id, valor: previa.valor },
             previa,
@@ -1161,8 +1310,8 @@ async function aplicar(ctx: Contexto, extras: Extras, a: Accion, ef: Efectos): P
         }
         case 'eje': {
           const previa = activasDe((n) => n.tipo === 'eje' && n.eje === objetivo.eje).at(-1) ?? null;
-          const msg = await evento(`Anotado en «Lo que te importa»: ${NOMBRE_EJE[objetivo.eje].toLocaleLowerCase('es')}`);
-          await guardarNota(ctx, { ...base, tipo: 'eje', eje: objetivo.eje, valor }, previa, msg);
+          const msg = evento(`Anotado en «Lo que te importa»: ${NOMBRE_EJE[objetivo.eje].toLocaleLowerCase('es')}`);
+          guardarNota(ctx, { ...base, tipo: 'eje', eje: objetivo.eje, valor }, previa, msg);
           return;
         }
         default:
@@ -1175,15 +1324,15 @@ async function aplicar(ctx: Contexto, extras: Extras, a: Accion, ef: Efectos): P
         const avance = puedeAvanzar(1, agenda);
         if (!avance.ok) throw faltanError('Antes de avanzar, completemos lo pendiente de esta fase.', avance, t);
         const primeraVez = sesion.fase_max < 2;
-        await actualizarSesion(ctx, { fase_actual: 2, fase_max: Math.max(sesion.fase_max, 2) });
-        await evento('Pasaste a la fase 2 · Conoce la realidad', 2);
+        actualizarSesion(ctx, { fase_actual: 2, fase_max: Math.max(sesion.fase_max, 2) });
+        evento('Pasaste a la fase 2 · Conoce la realidad', 2);
         if (primeraVez) {
           const primero = focosFase2({ ...agenda, fase: 2 })[0];
           ef.mensajesIa.push(inicioFase2(primero ? nombreCarrera(ctx, primero) : null));
         }
       } else {
-        await actualizarSesion(ctx, { fase_actual: 1 });
-        await evento('Volviste a la fase 1 · Punto de partida', 1);
+        actualizarSesion(ctx, { fase_actual: 1 });
+        evento('Volviste a la fase 1 · Punto de partida', 1);
       }
       return;
     }
@@ -1194,15 +1343,9 @@ async function aplicar(ctx: Contexto, extras: Extras, a: Accion, ef: Efectos): P
       }
       const avance = puedeAvanzar(2, agenda);
       if (!avance.ok) throw faltanError('Antes de terminar, completemos lo pendiente de tus carreras.', avance, t);
-      const { data, error } = await db
-        .from('guia_sesion')
-        .update({ terminada_at: new Date().toISOString() })
-        .eq('evaluacion_id', ctx.id)
-        .is('terminada_at', null)
-        .select('evaluacion_id');
-      falla('guia_sesion', error);
-      if (!data?.length) throw new ErrorGuia(409, ERROR_GUIA_TERMINADA);
-      await evento('Terminaste la guía');
+      // guia_guardar pone terminada_at solo si sigue vacía; si no, 409 (ERROR_GUIA_TERMINADA).
+      ctx.lote.terminar = true;
+      evento('Terminaste la guía');
       ef.redirigir = DESTINO_ENCUESTA;
       return;
     }

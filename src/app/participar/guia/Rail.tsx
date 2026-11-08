@@ -7,18 +7,27 @@ import Radar from "@/components/Radar";
 import { Letra, listaNombres } from "@/components/Participante";
 import { ETIQUETA_PRESION, NOMBRE_EJE } from "@/lib/guia-textos";
 import { EJES, type Eje } from "@/lib/guia-tipos";
-import { notasDe, useGuia } from "./contexto";
+import { memo } from "react";
+import { notasDe, useEstado, useNombreCarrera } from "./contexto";
 import Nota from "./Nota";
 import { Viaje } from "./Viaje";
 
 const signo = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
 
-export default function Rail({ onCerrar }: { onCerrar?: () => void }) {
-  const { estado: e, nombreCarrera } = useGuia();
-  const ejes = notasDe(e, "eje");
-  const presiones = notasDe(e, "presion");
-  const motivos = notasDe(e, "motivo_carrera");
-  const reacciones = notasDe(e, "reaccion");
+function Rail({ onCerrar }: { onCerrar?: () => void }) {
+  const nombreCarrera = useNombreCarrera();
+  const ranking = useEstado((e) => e.ranking);
+  const perfil = useEstado((e) => e.perfil);
+  const residencia = useEstado((e) => e.residencia);
+  const lugares = useEstado((e) => e.lugares);
+  const lugaresNoSabe = useEstado((e) => e.lugares_no_sabe);
+  const notas = useEstado((e) => e.notas);
+  const tarjetasReaccionadas = useEstado((e) => e.tarjetas_reaccionadas);
+  const notaOsm = useEstado((e) => e.nota_osm);
+  const ejes = notasDe(notas, "eje");
+  const presiones = notasDe(notas, "presion");
+  const motivos = notasDe(notas, "motivo_carrera");
+  const reacciones = notasDe(notas, "reaccion");
   const ordenEje = (x: { eje: string | null }) => EJES.indexOf(x.eje as Eje);
 
   return (
@@ -33,7 +42,7 @@ export default function Rail({ onCerrar }: { onCerrar?: () => void }) {
       <section className="gu-rail-bloque" aria-labelledby="r-rank">
         <h3 id="r-rank">Tu ranking</h3>
         <ol className="gu-rank">
-          {e.ranking.slice(0, 4).map((f, i) => (
+          {ranking.slice(0, 4).map((f, i) => (
             <li key={f.id} className={i === 0 ? "top" : undefined}>
               <span className="gu-rank-pos">{i + 1}</span>
               <span>{f.nombre}</span>
@@ -51,31 +60,31 @@ export default function Rail({ onCerrar }: { onCerrar?: () => void }) {
         <div className="gu-rail-cab">
           <h3 id="r-test">Tu test</h3>
           <div className="gu-holland">
-            {e.perfil.codigo.map((d) => (
+            {perfil.codigo.map((d) => (
               <Letra key={d} d={d} />
             ))}
-            <span className="sr">Código Holland {e.perfil.codigo.join("")}</span>
+            <span className="sr">Código Holland {perfil.codigo.join("")}</span>
           </div>
         </div>
         <p className="small">
-          <b>{e.perfil.nombre}</b>
+          <b>{perfil.nombre}</b>
         </p>
         <div className="gu-radar">
-          <Radar valores={e.perfil.inicial} max={170} />
+          <Radar valores={perfil.inicial} max={170} />
         </div>
-        <p className="gu-nota-p">Destacas en {listaNombres(e.perfil.codigo)}. Esto no cambia.</p>
+        <p className="gu-nota-p">Destacas en {listaNombres(perfil.codigo)}. Esto no cambia.</p>
       </section>
 
       <section className="gu-rail-bloque" aria-labelledby="r-lugar">
         <h3 id="r-lugar">Dónde vives y estudiarías</h3>
-        {e.residencia ? (
+        {residencia ? (
           <p className="small">
-            Vives en <b>{e.residencia.provincia.nombre}</b>, {e.residencia.departamento.nombre}
+            Vives en <b>{residencia.provincia.nombre}</b>, {residencia.departamento.nombre}
           </p>
         ) : (
           <div className="gu-vacio">Aún no lo indicas.</div>
         )}
-        {e.lugares.map((l) => {
+        {lugares.map((l) => {
           const objeto = l.nombre;
           return (
             <div key={l.codigo} className="gu-rail-lugar">
@@ -91,8 +100,8 @@ export default function Rail({ onCerrar }: { onCerrar?: () => void }) {
             </div>
           );
         })}
-        {e.lugares_no_sabe && <p className="gu-nota-p">Todavía no sabes dónde estudiarías.</p>}
-        {e.lugares.some((l) => l.trayecto && !l.trayecto.misma_ciudad) && <p className="gu-nota-p">{e.nota_osm}.</p>}
+        {lugaresNoSabe && <p className="gu-nota-p">Todavía no sabes dónde estudiarías.</p>}
+        {lugares.some((l) => l.trayecto && !l.trayecto.misma_ciudad) && <p className="gu-nota-p">{notaOsm}.</p>}
       </section>
 
       <section className="gu-rail-bloque" aria-labelledby="r-importa">
@@ -136,7 +145,7 @@ export default function Rail({ onCerrar }: { onCerrar?: () => void }) {
               key={n.id}
               nota={n}
               ctx="rail"
-              objeto={`${nombreCarrera(n.carrera_id)} · ${e.tarjetas_reaccionadas[n.tarjeta_id ?? ""]?.titulo ?? "Tarjeta"}`}
+              objeto={`${nombreCarrera(n.carrera_id)} · ${tarjetasReaccionadas[n.tarjeta_id ?? ""]?.titulo ?? "Tarjeta"}`}
               vacio="Sin porqué todavía"
             />
           ))
@@ -147,3 +156,5 @@ export default function Rail({ onCerrar }: { onCerrar?: () => void }) {
     </>
   );
 }
+
+export default memo(Rail);

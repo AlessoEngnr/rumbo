@@ -273,6 +273,28 @@ export function preguntaDe(o: Objetivo, c: ContextoTextos): string {
   }
 }
 
+/**
+ * Clave única del pendiente («lejania:15», «porque::c-med:t1»…). Viaja con cada sugerencia:
+ * los id de sugerencia se repiten entre pendientes (me_animo en cada lugar, motivo_1 en cada
+ * carrera), así que el id solo no dice a qué pregunta responde.
+ */
+export function claveObjetivo(o: Objetivo): string {
+  const x = o as { tipo: string; departamento?: string; carrera_id?: string; tarjeta_id?: string; presion?: string; eje?: string };
+  return [x.tipo, x.departamento, x.carrera_id, x.tarjeta_id, x.presion, x.eje].map((v) => v ?? "").join(":").replace(/:+$/, "");
+}
+
+export const SUGERENCIA_VENCIDA =
+  "Esa respuesta era para una pregunta anterior, así que no la guardé. Responde la pregunta más reciente.";
+
+/**
+ * La sugerencia `id` del pendiente `para`, si ese sigue siendo el pendiente actual `o`.
+ * null si el pendiente ya cambió (un clic viejo que quedó en cola) o si el id no existe.
+ */
+export function elegirSugerencia(o: Objetivo, c: ContextoTextos, id: string, para: string): Sugerencia | null {
+  if (para !== claveObjetivo(o)) return null;
+  return sugerenciasDe(o, c).find((s) => s.id === id) ?? null;
+}
+
 /** Sugerencias del pendiente (máx. 3), escritas como respuestas del alumno. */
 export function sugerenciasDe(o: Objetivo, c: ContextoTextos): Sugerencia[] {
   const s = ((): Sugerencia[] => {

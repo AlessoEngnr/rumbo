@@ -6,19 +6,20 @@
 // (900–1279 px); pestañas Chat · Fase · Sobre ti (<900 px).
 //
 // Todo el estado viene de la API: cada acción va a POST /api/guia/accion, en cola (una a
-// la vez, para que el servidor nunca reciba dos cambios del mismo alumno cruzados), y la
-// pantalla se redibuja con el estado completo que vuelve.
+// la vez, para que el servidor nunca reciba dos cambios del mismo alumno cruzados). El estado
+// que vuelve se guarda en un almacén (contexto.ts) reutilizando lo que no cambió, y cada zona
+// (izquierda, lienzo, chat) se redibuja solo si cambió lo que ella muestra.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import StepsBar from "@/components/StepsBar";
 import { Aviso, Flecha, useEvaluacionId } from "@/components/Participante";
 import type { Accion } from "@/lib/guia-acciones";
 import type { EstadoGuia } from "@/lib/guia-estado";
-import { lista } from "@/lib/guia-textos";
+import { SUGERENCIA_VENCIDA, lista } from "@/lib/guia-textos";
 import type { RespuestaGeo } from "@/app/api/guia/geo/route";
 import Chat, { type MensajeLocal } from "./Chat";
-import { GuiaCtx, useGuia, type Editando, type Guia } from "./contexto";
+import { Almacen, GuiaCtx, conservar, useEstado, useGuia, type Guia, type Instantanea } from "./contexto";
 import Fase1 from "./Fase1";
 import Fase2 from "./Fase2";
 import Rail from "./Rail";
@@ -67,25 +68,28 @@ async function pedirEstado(id: string): Promise<{ carga: Carga; estado?: EstadoG
   return { carga: { fase: "error", mensaje: json.error ?? ERROR_GENERICO } };
 }
 
+// Hasta que llega el primer estado no se dibuja nada que lo lea.
+const VACIO: Instantanea = {
+  estado: null as unknown as EstadoGuia,
+  geo: null,
+  errorGeo: false,
+  enCurso: new Set(),
+  optimista: new Map(),
+  editando: null,
+  nuevas: new Set(),
+};
+
 export default function GuiaParticipante() {
   const evaluacionId = useEvaluacionId();
   const router = useRouter();
   const [carga, setCarga] = useState<Carga>({ fase: "cargando" });
-  const [estado, setEstado] = useState<EstadoGuia | null>(null);
-  const estadoRef = useRef<EstadoGuia | null>(null);
+  const [almacen] = useState(() => new Almacen(VACIO));
+  const hayEstado = useSyncExternalStore(almacen.suscribir, () => !!almacen.leer().estado, () => false);
 
-  const [geo, setGeo] = useState<RespuestaGeo["departamentos"] | null>(null);
-  const [errorGeo, setErrorGeo] = useState(false);
-
-  const [enCurso, setEnCurso] = useState<ReadonlySet<string>>(new Set());
-  const enCursoRef = useRef(new Set<string>());
   const cola = useRef<Promise<unknown>>(Promise.resolve());
-
   const [locales, setLocales] = useState<MensajeLocal[]>([]);
   const idLocal = useRef(0);
-  const [nuevas, setNuevas] = useState<ReadonlySet<string>>(new Set());
   const resalte = useRef<number | undefined>(undefined);
-  const [editando, setEditando] = useState<Editando>(null);
 
   const [pestana, setPestana] = useState<Pestana>("chat");
   const pestanaRef = useRef<Pestana>("chat");
@@ -100,29 +104,31 @@ export default function GuiaParticipante() {
     if (p === "chat") setNoLeidos(0);
   }, []);
 
-  /** Redibuja con el estado nuevo: resalta las notas nuevas y cuenta los mensajes sin leer en móvil. */
-  const aplicar = useCallback((nuevo: EstadoGuia) => {
-    const prev = estadoRef.current;
-    if (prev) {
-      const viejas = new Set(prev.notas.map((n) => n.id));
-      const recien = nuevo.notas.filter((n) => !viejas.has(n.id)).map((n) => n.id);
-      if (recien.length) {
-        setNuevas(new Set(recien));
-        window.clearTimeout(resalte.current);
-        resalte.current = window.setTimeout(() => setNuevas(new Set()), RESALTE_MS);
+  /** Guarda el estado nuevo reutilizando lo que no cambió; resalta las notas nuevas y cuenta los mensajes sin leer en móvil. */
+  const aplicar = useCallback(
+    (llega: EstadoGuia) => {
+      const prev = almacen.leer().estado as EstadoGuia | null;
+      if (prev) {
+        const viejas = new Set(prev.notas.map((n) => n.id));
+        const recien = llega.notas.filter((n) => !viejas.has(n.id)).map((n) => n.id);
+        if (recien.length) {
+          almacen.cambiar({ nuevas: new Set(recien) });
+          window.clearTimeout(resalte.current);
+          resalte.current = window.setTimeout(() => almacen.cambiar({ nuevas: new Set() }), RESALTE_MS);
+        }
+        const vistos = new Set(prev.mensajes.map((m) => m.id));
+        const nuevosIa = llega.mensajes.filter((m) => m.rol === "ia" && !vistos.has(m.id)).length;
+        if (nuevosIa && esMovil() && pestanaRef.current !== "chat") setNoLeidos((n) => n + nuevosIa);
+        if (prev.fase !== llega.fase) stageRef.current?.scrollTo({ top: 0 });
       }
-      const vistos = new Set(prev.mensajes.map((m) => m.id));
-      const nuevosIa = nuevo.mensajes.filter((m) => m.rol === "ia" && !vistos.has(m.id)).length;
-      if (nuevosIa && esMovil() && pestanaRef.current !== "chat") setNoLeidos((n) => n + nuevosIa);
-      if (prev.fase !== nuevo.fase) stageRef.current?.scrollTo({ top: 0 });
-    }
-    estadoRef.current = nuevo;
-    setEstado(nuevo);
-  }, []);
+      almacen.cambiar({ estado: prev ? conservar(prev, llega) : llega });
+    },
+    [almacen],
+  );
 
   const avisarEnChat = useCallback(
     (texto: string, tipo: "ia" | "error" = "ia") => {
-      const e = estadoRef.current;
+      const e = almacen.leer().estado as EstadoGuia | null;
       setLocales((ls) => [
         ...ls,
         { id: `local-${++idLocal.current}`, fase: e?.fase ?? 1, texto, tipo, despuesDe: e?.mensajes.at(-1)?.id ?? null },
@@ -130,18 +136,39 @@ export default function GuiaParticipante() {
       // En móvil la explicación está en el chat: se muestra.
       if (esMovil()) cambiarPestana("chat");
     },
-    [cambiarPestana],
+    [almacen, cambiarPestana],
   );
 
   const ejecutar = useCallback<Guia["ejecutar"]>(
-    (accion, clave) => {
-      if (enCursoRef.current.has(clave)) return Promise.resolve(false);
-      enCursoRef.current.add(clave);
-      setEnCurso(new Set(enCursoRef.current));
+    (accion, clave, optimista) => {
+      const s = almacen.leer();
+      if (s.enCurso.has(clave)) return Promise.resolve(false);
+      const optimistas = new Map(s.optimista);
+      if (optimista !== undefined) optimistas.set(clave, optimista);
+      almacen.cambiar({ enCurso: new Set(s.enCurso).add(clave), optimista: optimistas });
+      // Al terminar (bien o mal), el control vuelve a mostrar lo que diga el servidor.
+      const soltar = () => {
+        const t = almacen.leer();
+        const enCurso = new Set(t.enCurso);
+        enCurso.delete(clave);
+        const opt = new Map(t.optimista);
+        opt.delete(clave);
+        almacen.cambiar({ enCurso, optimista: opt });
+      };
       const tarea = cola.current.then(async () => {
-        const actual = estadoRef.current;
-        if (!actual) return false;
+        const actual = almacen.leer().estado as EstadoGuia | null;
+        if (!actual) {
+          soltar();
+          return false;
+        }
         const a: Accion = typeof accion === "function" ? accion(actual) : accion;
+        // Una sugerencia que quedó en cola detrás de otra acción puede ser de una pregunta que ya
+        // cambió: no se envía (el servidor también la rechazaría).
+        if (a.tipo === "sugerencia" && a.para !== actual.siguiente.clave) {
+          avisarEnChat(SUGERENCIA_VENCIDA);
+          soltar();
+          return false;
+        }
         try {
           const res = await fetch("/api/guia/accion", {
             method: "POST",
@@ -153,37 +180,38 @@ export default function GuiaParticipante() {
             avisarEnChat(textoError(json), "error");
             return false;
           }
-          const nuevo = json as EstadoGuia;
-          aplicar(nuevo);
-          if (nuevo.redirigir) router.push(nuevo.redirigir);
+          // La acción trae solo sus mensajes nuevos: se añaden a los que ya están en pantalla.
+          const recibido = json as EstadoGuia;
+          const previos = (almacen.leer().estado as EstadoGuia | null)?.mensajes ?? [];
+          const vistos = new Set(previos.map((m) => m.id));
+          aplicar({ ...recibido, mensajes: [...previos, ...recibido.mensajes.filter((m) => !vistos.has(m.id))] });
+          if (recibido.redirigir) router.push(recibido.redirigir);
           return true;
         } catch {
           avisarEnChat(SIN_CONEXION, "error");
           return false;
         } finally {
-          enCursoRef.current.delete(clave);
-          setEnCurso(new Set(enCursoRef.current));
+          soltar();
         }
       });
       cola.current = tarea.catch(() => undefined);
       return tarea;
     },
-    [aplicar, avisarEnChat, router],
+    [almacen, aplicar, avisarEnChat, router],
   );
 
   const avanzarFase2 = useCallback(() => {
-    const e = estadoRef.current;
-    if (!e) return;
-    if (e.fase === 2) return;
+    const e = almacen.leer().estado as EstadoGuia | null;
+    if (!e || e.fase === 2) return;
     if (!e.avance.fase1.ok) {
       avisarEnChat(`Antes de avanzar, completemos lo pendiente de esta fase. Falta: ${lista(e.avance.fase1.faltan.map((f) => f.etiqueta))}.`);
       return;
     }
     void ejecutar({ tipo: "ir_fase", fase: 2 }, "ir_fase:2");
-  }, [avisarEnChat, ejecutar]);
+  }, [almacen, avisarEnChat, ejecutar]);
 
   const terminar = useCallback(() => {
-    const e = estadoRef.current;
+    const e = almacen.leer().estado as EstadoGuia | null;
     if (!e) return;
     if (e.fase < 2) {
       avisarEnChat("Primero pasemos a la fase 2 · Conoce la realidad.");
@@ -194,7 +222,7 @@ export default function GuiaParticipante() {
       return;
     }
     void ejecutar({ tipo: "terminar" }, "terminar");
-  }, [avisarEnChat, ejecutar]);
+  }, [almacen, avisarEnChat, ejecutar]);
 
   // Carga inicial del estado y de los departamentos.
   useEffect(() => {
@@ -214,14 +242,14 @@ export default function GuiaParticipante() {
     () =>
       fetch("/api/guia/geo")
         .then((r) => (r.ok ? (r.json() as Promise<RespuestaGeo>) : Promise.reject(new Error())))
-        .then((j) => setGeo(j.departamentos))
-        .catch(() => setErrorGeo(true)),
-    [],
+        .then((j) => almacen.cambiar({ geo: j.departamentos }))
+        .catch(() => almacen.cambiar({ errorGeo: true })),
+    [almacen],
   );
-  const cargarGeo = useCallback(() => {
-    setErrorGeo(false);
+  const recargarGeo = useCallback(() => {
+    almacen.cambiar({ errorGeo: false });
     void pedirGeo();
-  }, [pedirGeo]);
+  }, [almacen, pedirGeo]);
   useEffect(() => {
     if (evaluacionId) void pedirGeo();
   }, [evaluacionId, pedirGeo]);
@@ -239,36 +267,13 @@ export default function GuiaParticipante() {
     };
   }, [railAbierto]);
 
-  const nombres = useMemo(() => {
-    const m = new Map<string, string>();
-    if (!estado) return m;
-    for (const f of estado.lienzo.fase1.familias) for (const c of f.carreras) m.set(c.id, c.nombre);
-    for (const c of estado.carreras_en_mente) m.set(c.id, c.nombre);
-    for (const f of estado.focos) m.set(f.carrera_id, f.nombre);
-    if (estado.lienzo.fase2) m.set(estado.lienzo.fase2.foco.id, estado.lienzo.fase2.foco.nombre);
-    return m;
-  }, [estado]);
+  const setEditando = useCallback<Guia["setEditando"]>((editando) => almacen.cambiar({ editando }), [almacen]);
+  const cerrarRail = useCallback(() => setRailAbierto(false), []);
 
-  const ocupado = useCallback((clave: string) => enCurso.has(clave), [enCurso]);
-
-  const valor = useMemo<Guia | null>(
-    () =>
-      estado && {
-        estado,
-        geo,
-        errorGeo,
-        recargarGeo: cargarGeo,
-        ejecutar,
-        ocupado,
-        avisarEnChat,
-        editando,
-        setEditando,
-        nuevas,
-        nombreCarrera: (id) => (id ? (nombres.get(id) ?? "Carrera") : "Carrera"),
-        avanzarFase2,
-        terminar,
-      },
-    [estado, geo, errorGeo, cargarGeo, ejecutar, ocupado, avisarEnChat, editando, nuevas, nombres, avanzarFase2, terminar],
+  // Solo funciones: no cambia y no redibuja a nadie.
+  const valor = useMemo<Guia>(
+    () => ({ almacen, recargarGeo, ejecutar, avisarEnChat, setEditando, avanzarFase2, terminar }),
+    [almacen, recargarGeo, ejecutar, avisarEnChat, setEditando, avanzarFase2, terminar],
   );
 
   // ---------- Pantallas previas ----------
@@ -283,7 +288,7 @@ export default function GuiaParticipante() {
     );
   }
   if (carga.fase === "aviso") return <Aviso titulo={carga.titulo} texto={carga.texto} href={carga.href} accion={carga.accion} />;
-  if (carga.fase !== "listo" || !estado) {
+  if (carga.fase !== "listo" || !hayEstado) {
     return (
       <div className="wrap narrow">
         <StepsBar actual={5} />
@@ -314,20 +319,14 @@ export default function GuiaParticipante() {
     );
   }
 
-  const e = estado;
-  const pasos = [
-    { n: 1 as const, t: "Punto de partida" },
-    { n: 2 as const, t: "Conoce la realidad" },
-  ];
-
   return (
     <GuiaCtx.Provider value={valor}>
       <h1 className="sr">Rumbo: tu guía de orientación vocacional</h1>
       <div className="gu-app" data-tab={pestana}>
         <aside ref={railRef} id="gu-rail" className={`gu-rail${railAbierto ? " abierto" : ""}`} aria-label="Lo que sé de ti">
-          <Rail onCerrar={railAbierto ? () => setRailAbierto(false) : undefined} />
+          <Rail onCerrar={railAbierto ? cerrarRail : undefined} />
         </aside>
-        {railAbierto && <div className="gu-velo" aria-hidden="true" onClick={() => setRailAbierto(false)} />}
+        {railAbierto && <div className="gu-velo" aria-hidden="true" onClick={cerrarRail} />}
 
         <section ref={stageRef} className="gu-stage" aria-label="Fase actual">
           <div className="gu-flujo">
@@ -343,76 +342,106 @@ export default function GuiaParticipante() {
             >
               Lo que sé de ti
             </button>
-            <nav className="gu-stepper" aria-label="Fases de la guía">
-              {pasos.map(({ n, t }) => {
-                const actual = !e.terminada && e.fase === n;
-                const hecho = e.terminada || n < e.fase || (n === 2 && e.fase_max >= 2 && e.fase !== 2);
-                return (
-                  <button
-                    key={n}
-                    type="button"
-                    className={`gu-paso${actual ? " actual" : hecho ? " hecho" : ""}`}
-                    aria-current={actual ? "step" : undefined}
-                    disabled={e.terminada}
-                    onClick={() => {
-                      if (actual) return;
-                      if (n === 1) void ejecutar({ tipo: "ir_fase", fase: 1 }, "ir_fase:1");
-                      else avanzarFase2();
-                    }}
-                  >
-                    <span className="gu-linea" />
-                    <span className="gu-et">
-                      <b>{n}</b>
-                      <span>{t}</span>
-                    </span>
-                  </button>
-                );
-              })}
-              <div className={`gu-paso${e.terminada ? " actual" : ""}`} aria-current={e.terminada ? "step" : undefined}>
-                <span className="gu-linea" />
-                <span className="gu-et">
-                  <span className="gu-et-cierre">Cierre</span>
-                </span>
-              </div>
-            </nav>
+            <Fases />
           </div>
-          {e.terminada ? <Terminada /> : e.fase === 1 ? <Fase1 /> : <Fase2 />}
+          <Lienzo />
         </section>
 
         <aside className="gu-chat" aria-label="Conversación con Rumbo">
-          <Chat locales={locales} escribiendo={enCurso.size > 0} />
+          <Chat locales={locales} />
         </aside>
       </div>
 
-      <div className="gu-mtabs" role="tablist" aria-label="Secciones de la guía">
-        {(
-          [
-            ["chat", "Chat"],
-            ["fase", `Fase ${e.fase}/2`],
-            ["ti", "Sobre ti"],
-          ] as const
-        ).map(([p, t]) => (
-          <button key={p} type="button" role="tab" aria-selected={pestana === p} onClick={() => cambiarPestana(p)}>
-            {t}
-            {p === "chat" && noLeidos > 0 && (
-              <span className="gu-badge" aria-label={`${noLeidos} mensajes nuevos`}>
-                {noLeidos}
-              </span>
-            )}
-          </button>
-        ))}
-      </div>
+      <Pestanas pestana={pestana} noLeidos={noLeidos} cambiar={cambiarPestana} />
     </GuiaCtx.Provider>
   );
 }
 
+const PASOS = [
+  { n: 1 as const, t: "Punto de partida" },
+  { n: 2 as const, t: "Conoce la realidad" },
+];
+
+/** Barra de fases: solo se redibuja si cambia la fase o si la guía termina. */
+const Fases = memo(function Fases() {
+  const { ejecutar, avanzarFase2 } = useGuia();
+  const fase = useEstado((e) => e.fase);
+  const faseMax = useEstado((e) => e.fase_max);
+  const terminada = useEstado((e) => e.terminada);
+  return (
+    <nav className="gu-stepper" aria-label="Fases de la guía">
+      {PASOS.map(({ n, t }) => {
+        const actual = !terminada && fase === n;
+        const hecho = terminada || n < fase || (n === 2 && faseMax >= 2 && fase !== 2);
+        return (
+          <button
+            key={n}
+            type="button"
+            className={`gu-paso${actual ? " actual" : hecho ? " hecho" : ""}`}
+            aria-current={actual ? "step" : undefined}
+            disabled={terminada}
+            onClick={() => {
+              if (actual) return;
+              if (n === 1) void ejecutar({ tipo: "ir_fase", fase: 1 }, "ir_fase:1");
+              else avanzarFase2();
+            }}
+          >
+            <span className="gu-linea" />
+            <span className="gu-et">
+              <b>{n}</b>
+              <span>{t}</span>
+            </span>
+          </button>
+        );
+      })}
+      <div className={`gu-paso${terminada ? " actual" : ""}`} aria-current={terminada ? "step" : undefined}>
+        <span className="gu-linea" />
+        <span className="gu-et">
+          <span className="gu-et-cierre">Cierre</span>
+        </span>
+      </div>
+    </nav>
+  );
+});
+
+/** El lienzo de la fase en pantalla. */
+const Lienzo = memo(function Lienzo() {
+  const fase = useEstado((e) => e.fase);
+  const terminada = useEstado((e) => e.terminada);
+  return terminada ? <Terminada /> : fase === 1 ? <Fase1 /> : <Fase2 />;
+});
+
+const Pestanas = memo(function Pestanas({ pestana, noLeidos, cambiar }: { pestana: Pestana; noLeidos: number; cambiar: (p: Pestana) => void }) {
+  const fase = useEstado((e) => e.fase);
+  return (
+    <div className="gu-mtabs" role="tablist" aria-label="Secciones de la guía">
+      {(
+        [
+          ["chat", "Chat"],
+          ["fase", `Fase ${fase}/2`],
+          ["ti", "Sobre ti"],
+        ] as const
+      ).map(([p, t]) => (
+        <button key={p} type="button" role="tab" aria-selected={pestana === p} onClick={() => cambiar(p)}>
+          {t}
+          {p === "chat" && noLeidos > 0 && (
+            <span className="gu-badge" aria-label={`${noLeidos} mensajes nuevos`}>
+              {noLeidos}
+            </span>
+          )}
+        </button>
+      ))}
+    </div>
+  );
+});
+
 function Terminada() {
-  const { estado: e } = useGuia();
+  const cierre = useEstado((e) => e.cierre);
   return (
     <div className="gu-fase">
       <div className="gu-cierre">
         <h2>Ya terminaste la guía</h2>
-        {e.cierre && <p>{e.cierre.texto}</p>}
+        {cierre && <p>{cierre.texto}</p>}
         <p className="gu-nota-p">Tus respuestas quedaron guardadas. Sigue con la encuesta.</p>
         <div>
           <Link href="/participar/encuesta" className="btn btn-primary">

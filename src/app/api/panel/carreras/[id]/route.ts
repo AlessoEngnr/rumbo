@@ -1,5 +1,6 @@
 import { NO_AUTORIZADO, haySesion } from '@/lib/panel-sesion';
 import { db } from '@/lib/supabase';
+import { limpiarCacheGuia } from '@/lib/guia-servidor';
 import { UUID, validarCambioCarrera, type CarreraPanel } from '@/lib/panel-catalogo';
 
 export const dynamic = 'force-dynamic';
@@ -39,5 +40,7 @@ export async function PATCH(request: Request, ctx: RouteContext<'/api/panel/carr
     return Response.json({ error: 'No se pudo guardar el cambio. Intenta de nuevo.' }, { status: 500 });
   }
   if (!data) return Response.json({ error: 'La carrera no existe.' }, { status: 404 });
+  // La guía guarda el catálogo en memoria: que vea el cambio (familia, activa) de inmediato.
+  limpiarCacheGuia();
   return Response.json(data satisfies Omit<CarreraPanel, 'ofertas'>);
 }

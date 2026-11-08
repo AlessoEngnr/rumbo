@@ -221,10 +221,15 @@ export type EstadoGuia = {
   lienzo: { fase1: { familias: FamiliaFase1[] }; fase2: LienzoFase2 | null };
   /** Pendientes de la fase en pantalla (en la 2, los del foco). */
   pendientes: PendienteVista[];
-  siguiente: { objetivo: Objetivo; etiqueta: string; pregunta: string; sugerencias: SugerenciaVista[] };
+  /** clave: la del pendiente (claveObjetivo); las sugerencias se envían con ella en `para`. */
+  siguiente: { objetivo: Objetivo; clave: string; etiqueta: string; pregunta: string; sugerencias: SugerenciaVista[] };
   avance: { fase1: AvanceVista; fase2: AvanceVista };
   /** Resumen del cierre provisional (sección 12) cuando la fase 2 está completa. */
   cierre: { texto: string } | null;
+  /**
+   * GET /api/guia/estado: los últimos 50 de cada fase. POST /api/guia/accion: solo los
+   * nuevos de esa acción (la pantalla los añade a los que ya tiene).
+   */
   mensajes: MensajeVista[];
   nota_osm: string;
   /** Solo en `terminar`: adónde llevar al alumno. */

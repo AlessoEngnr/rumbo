@@ -16,7 +16,8 @@ export type Accion =
   | { tipo: "cambiar_foco"; carrera_id: string }
   | { tipo: "reaccion"; tarjeta_id: string; valor: string; carrera_id?: string }
   | { tipo: "editar_nota"; nota_id: string; resumen?: string; valor?: string }
-  | { tipo: "sugerencia"; id: string }
+  /** `para`: clave del pendiente al que responde (claveObjetivo, en estado.siguiente.clave). */
+  | { tipo: "sugerencia"; id: string; para: string }
   | { tipo: "ir_fase"; fase: 1 | 2 }
   | { tipo: "terminar" };
 
@@ -100,7 +101,10 @@ export function validarAccion(cuerpo: unknown): Resultado {
     }
     case "sugerencia":
       if (typeof b.id !== "string" || !/^[a-z0-9_]{1,40}$/.test(b.id)) return { error: "La sugerencia no es válida." };
-      return ok({ tipo: "sugerencia", id: b.id });
+      if (typeof b.para !== "string" || !/^[a-z0-9_:-]{1,200}$/i.test(b.para)) {
+        return { error: "Falta a qué pregunta responde la sugerencia. Recarga la página." };
+      }
+      return ok({ tipo: "sugerencia", id: b.id, para: b.para });
     case "ir_fase":
       if (b.fase !== 1 && b.fase !== 2) return { error: "Por ahora la guía solo tiene las fases 1 y 2." };
       return ok({ tipo: "ir_fase", fase: b.fase });
