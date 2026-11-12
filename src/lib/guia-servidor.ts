@@ -8,12 +8,20 @@ import { codigoHolland, nombrePerfil, rankingFamilias, type FamiliaPesos } from 
 import { rankingFinal, type NotaPuntaje } from '@/lib/guia-puntaje';
 import { leerPerfiles } from '@/lib/guia-puntaje-servidor';
 import {
+  candidatasFinalistas,
   ejeDelFoco,
+  finalistasVigentes,
+  focosDeFase,
   focosFase2,
+  focosFase3,
   focoVigente,
   lugaresDeBusqueda,
+  MAX_FINALISTAS,
+  minFinalistas,
   pendientesFase1,
+  pendientesFase3,
   pendientesFoco,
+  todosLosFocos,
   pideLejania,
   progresoFoco,
   puedeAvanzar,
@@ -51,8 +59,10 @@ import {
   type CarreraVista,
   type DatoClave,
   type EstadoGuia,
+  type CandidataVista,
   type FamiliaFase1,
   type LienzoFase2,
+  type LienzoFase3,
   type MensajeVista,
   type NotaVista,
   type PendienteVista,
@@ -60,12 +70,14 @@ import {
   type TrayectoVista,
 } from '@/lib/guia-estado';
 import type { Accion } from '@/lib/guia-acciones';
+import { candidatasSugerencia, sugerirPorRegla, type Candidata } from '@/lib/guia-sugerir';
 import {
   MAX_CARRERAS_EN_MENTE,
   MAX_LUGARES,
   VALORES_EJE,
   VALORES_LUGAR,
   VALORES_REACCION,
+  type CarreraSugerida,
   type Eje,
   type FilaGuiaSesion,
   type FilaOfertaPorDepartamento,
@@ -550,7 +562,7 @@ function derivar(base: Base, sesion: FilaGuiaSesion, notas: FilaNota[], nueva: b
   };
 
   // Tarjetas de los focos (propias y de sus familias) y las ya reaccionadas.
-  const focos = new Set(focosFase2(agendaSinTarjetas));
+  const focos = new Set(todosLosFocos(agendaSinTarjetas));
   const familiasFocos = new Set([...focos].map((c) => familiaDeCarrera[c]).filter((f): f is string => !!f));
   const reaccionadas = new Set(notas.filter((n) => n.tipo === 'reaccion' && n.tarjeta_id).map((n) => n.tarjeta_id!));
   const porId = new Map<string, FilaTarjeta>();
@@ -696,7 +708,7 @@ function vistaTrayecto(t: Trayecto | null | undefined): TrayectoVista | null {
 
 function contextoTextos(ctx: Contexto, extras: Extras): ContextoTextos {
   const carreras: Record<string, string> = {};
-  for (const c of [...ctx.sesion.carreras_en_mente, ...focosFase2(ctx.agenda)]) carreras[c] = nombreCarrera(ctx, c);
+  for (const c of [...ctx.sesion.carreras_en_mente, ...todosLosFocos(ctx.agenda)]) carreras[c] = nombreCarrera(ctx, c);
   const reacciones: Record<string, ValorReaccion> = {};
   for (const n of ctx.notas) if (n.tipo === 'reaccion' && n.tarjeta_id) reacciones[n.tarjeta_id] = n.valor as ValorReaccion;
   const prov = ctx.sesion.residencia_provincia ? ctx.geo.provPorCodigo.get(ctx.sesion.residencia_provincia) : undefined;
@@ -739,8 +751,14 @@ const vistaAvance = (a: Avance, t: ContextoTextos): AvanceVista => ({
   faltan: a.faltan.map((o) => ({ objetivo: o, etiqueta: etiquetaPendiente(o as Objetivo, t) })),
 });
 
-/** Resumen del cierre provisional (sección 12). */
+/** Resumen del cierre provisional (sección 12), con las carreras que puso en la balanza. */
 function textoCierre(ctx: Contexto, top3: { id: string; nombre: string }[]): string {
+  const finalistas = finalistasVigentes(ctx.agenda).map((c) => nombreCarrera(ctx, c));
+  const balanza = finalistas.length ? ` Para comparar elegiste ${lista(finalistas)}.` : '';
+  return textoCierreBase(ctx, top3) + balanza;
+}
+
+function textoCierreBase(ctx: Contexto, top3: { id: string; nombre: string }[]): string {
   if (ctx.ev.grupo === 'uni') {
     const c = ctx.ev.carreraActual;
     if (c && c.familia_id && top3.some((f) => f.id === c.familia_id)) {
@@ -751,6 +769,14 @@ function textoCierre(ctx: Contexto, top3: { id: string; nombre: string }[]): str
   const enMente = ctx.sesion.carreras_en_mente.map((c) => nombreCarrera(ctx, c));
   const inicio = enMente.length ? `Empezaste con ${lista(enMente)}.` : 'Empezaste sin carreras en mente.';
   return `${inicio} Tu test apuntaba a ${ctx.rankingTest[0]?.nombre ?? 'tu familia más afín'}. Después de conocer la realidad, tus familias más afines son ${lista(top3.map((f) => f.nombre))}.`;
+}
+
+/** Tope de llamadas a la IA por evaluación (sección 9); después, modo guiado. */
+export const MAX_LLAMADAS_IA = 40;
+
+function estadoIa(s: FilaGuiaSesion): EstadoGuia['ia'] {
+  const restantes = Math.max(0, MAX_LLAMADAS_IA - (s.llamadas_ia ?? 0));
+  return { disponible: false, restantes };
 }
 
 function armar(ctx: Contexto, extras: Extras, mensajes: MensajeVista[]): EstadoGuia {
@@ -794,12 +820,15 @@ function armar(ctx: Contexto, extras: Extras, mensajes: MensajeVista[]): EstadoG
     };
   });
 
-  const focos = focosFase2(agenda);
+  const fase: 1 | 2 | 3 = sesion.fase_actual >= 3 ? 3 : sesion.fase_actual >= 2 ? 2 : 1;
+  const focos2 = focosFase2(agenda);
+  const focos = fase === 3 ? focosFase3(agenda) : focos2;
   const foco = focoVigente(agenda);
-  const fase = sesion.fase_actual >= 2 ? 2 : 1;
+  const sugeridas = new Map((sesion.sugeridas ?? []).map((s) => [s.carrera_id, s]));
+  const esDeTest = (c: string) => focos2.includes(c) && !sesion.carreras_en_mente.includes(c);
 
-  let fase2: LienzoFase2 | null = null;
-  if (fase === 2 && foco) {
+  /** El lienzo de una carrera en foco (fases 2 y 3). */
+  const lienzoFoco = (foco: string): LienzoFase2 => {
     const porId = new Map(ctx.tarjetas.map((x) => [x.id, x]));
     const familiaFoco = agenda.familiaDeCarrera[foco] ?? null;
     const fichaFam = ctx.familias.find((f) => f.id === familiaFoco);
@@ -824,8 +853,8 @@ function armar(ctx: Contexto, extras: Extras, mensajes: MensajeVista[]): EstadoG
       });
     const eje = ejeDelFoco(foco, agenda);
     const vc = vistaCarrera(foco);
-    fase2 = {
-      foco: { ...vc, de_test: !vc.en_mente },
+    return {
+      foco: { ...vc, de_test: esDeTest(foco) },
       pendientes: vistaPendientes(pendientesFoco(foco, agenda), t),
       progreso: progresoFoco(foco, agenda),
       datos: extras.datos ?? { duracion: null, despues_de_egresar: null, ingreso_egresados: null },
@@ -841,10 +870,39 @@ function armar(ctx: Contexto, extras: Extras, mensajes: MensajeVista[]): EstadoG
         : 'El equipo todavía no redactó tarjetas verificadas para esta carrera. Igual puedes preguntarle a Rumbo.',
       eje: eje ? { eje, nombre: NOMBRE_EJE[eje], nota: notaDe((n) => n.tipo === 'eje' && n.eje === eje) } : null,
     };
+  };
+
+  const fase2 = fase === 2 && foco ? lienzoFoco(foco) : null;
+
+  let fase3: LienzoFase3 | null = null;
+  if (fase === 3) {
+    const elegidas = finalistasVigentes(agenda);
+    const pendiente = pendientesFase3(agenda).at(-1)!;
+    const candidatas: CandidataVista[] = candidatasFinalistas(agenda).map((c) => ({
+      ...vistaCarrera(c),
+      origen: sugeridas.has(c) && !focos2.includes(c) ? 'sugerida' : esDeTest(c) ? 'test' : 'mente',
+      seleccionada: elegidas.includes(c),
+    }));
+    fase3 = {
+      sugeridas: focosFase3(agenda).map((c) => ({
+        carrera: vistaCarrera(c),
+        razon: sugeridas.get(c)?.razon ?? '',
+        origen: sugeridas.get(c)?.origen ?? 'regla',
+      })),
+      foco: foco ? lienzoFoco(foco) : null,
+      candidatas,
+      balanza: {
+        min: minFinalistas(agenda),
+        max: MAX_FINALISTAS,
+        elegidas: elegidas.length,
+        pendiente: vistaPendientes([pendiente], t)[0],
+      },
+    };
   }
 
   const siguiente = siguientePendiente(agenda);
   const avance2 = puedeAvanzar(2, agenda);
+  const avance3 = puedeAvanzar(3, agenda);
   const top3 = ranking.slice(0, 3);
 
   return {
@@ -889,13 +947,14 @@ function armar(ctx: Contexto, extras: Extras, mensajes: MensajeVista[]): EstadoG
       return {
         carrera_id: c,
         nombre: nombreCarrera(ctx, c),
-        de_test: !sesion.carreras_en_mente.includes(c),
+        de_test: esDeTest(c),
+        sugerida: fase === 3,
         progreso,
         completo: progreso.hechos === progreso.total,
       };
     }),
     foco_actual: foco,
-    lienzo: { fase1: { familias: fase1 }, fase2 },
+    lienzo: { fase1: { familias: fase1 }, fase2, fase3 },
     pendientes:
       fase === 1 ? vistaPendientes(pendientesFase1(agenda), t) : foco ? vistaPendientes(pendientesFoco(foco, agenda), t) : [],
     siguiente: {
@@ -905,8 +964,9 @@ function armar(ctx: Contexto, extras: Extras, mensajes: MensajeVista[]): EstadoG
       pregunta: preguntaDe(siguiente, t),
       sugerencias: sugerenciasDe(siguiente, t).map(({ id, texto }) => ({ id, texto })),
     },
-    avance: { fase1: vistaAvance(puedeAvanzar(1, agenda), t), fase2: vistaAvance(avance2, t) },
-    cierre: (fase === 2 && avance2.ok) || sesion.terminada_at ? { texto: textoCierre(ctx, top3) } : null,
+    avance: { fase1: vistaAvance(puedeAvanzar(1, agenda), t), fase2: vistaAvance(avance2, t), fase3: vistaAvance(avance3, t) },
+    cierre: (fase === 3 && avance3.ok) || sesion.terminada_at ? { texto: textoCierre(ctx, top3) } : null,
+    ia: estadoIa(sesion),
     mensajes,
     nota_osm: NOTA_OSM,
   };
@@ -1066,6 +1126,30 @@ export async function ejecutarAccion(id: string, accion: Accion, reintento = fal
   return efectos.redirigir ? { ...estado, redirigir: efectos.redirigir } : estado;
 }
 
+/** Candidatas de la fase 3: de las familias más altas del ranking final, ofertadas en sus lugares. */
+function candidatasDe(ctx: Contexto): Candidata[] {
+  const propias = new Map<string, number>();
+  const deFamilia = new Map<string, number>();
+  for (const t of ctx.base.tarjetas) {
+    if (t.carrera_id) propias.set(t.carrera_id, (propias.get(t.carrera_id) ?? 0) + 1);
+    else deFamilia.set(t.familia_id, (deFamilia.get(t.familia_id) ?? 0) + 1);
+  }
+  return candidatasSugerencia({
+    catalogo: ctx.cat.lista,
+    ranking: rankingDe(ctx),
+    lugares: lugaresDeBusqueda(ctx.sesion),
+    nombresLugar: Object.fromEntries(ctx.geo.departamentos.map((d) => [d.codigo, d.nombre])),
+    excluir: focosFase2(ctx.agenda),
+    tarjetasDe: (c, f) => Math.min(6, propias.get(c) ?? deFamilia.get(f) ?? 0),
+  });
+}
+
+/** Las 2–3 carreras que Rumbo sugiere al entrar a la fase 3. */
+async function elegirSugeridas(ctx: Contexto, ef: Efectos): Promise<CarreraSugerida[]> {
+  void ef;
+  return sugerirPorRegla(candidatasDe(ctx));
+}
+
 const faltanError = (mensaje: string, a: Avance, t: ContextoTextos) => new ErrorGuia(400, mensaje, { faltan: vistaAvance(a, t).faltan });
 
 async function aplicar(ctx: Contexto, extras: Extras, a: Accion, ef: Efectos): Promise<void> {
@@ -1137,14 +1221,17 @@ async function aplicar(ctx: Contexto, extras: Extras, a: Accion, ef: Efectos): P
         throw new ErrorGuia(400, `${nombreCarrera(ctx, a.carrera_id)} no está entre tus carreras.`);
       }
       const restantes = sesion.carreras_en_mente.filter((c) => c !== a.carrera_id);
+      // Sus notas: el motivo y las reacciones hechas desde esta carrera, salvo las de
+      // tarjetas que sigue mostrando otro foco (una tarjeta de familia compartida o una
+      // carrera que también es sugerida). Si deja de ser candidata, sale de la balanza.
+      const nuevoEstado: EstadoAgenda = { ...agenda, carreras_en_mente: restantes };
+      const siguenFoco = new Set(todosLosFocos(nuevoEstado));
       actualizarSesion(ctx, {
         carreras_en_mente: restantes,
-        ...(sesion.foco_actual === a.carrera_id ? { foco_actual: null } : {}),
+        ...(sesion.foco_actual === a.carrera_id && !siguenFoco.has(a.carrera_id) ? { foco_actual: null } : {}),
+        ...(siguenFoco.has(a.carrera_id) ? {} : { finalistas: sesion.finalistas.filter((c) => c !== a.carrera_id) }),
       });
-      // Sus notas: el motivo y las reacciones hechas desde esta carrera, salvo las de
-      // tarjetas que sigue mostrando otro foco (una tarjeta de familia compartida).
-      const nuevoEstado: EstadoAgenda = { ...agenda, carreras_en_mente: restantes };
-      const siguenVisibles = new Set(focosFase2(nuevoEstado).flatMap((f) => tarjetasDelFoco(f, nuevoEstado).slice(0, 6).map((t) => t.id)));
+      const siguenVisibles = new Set([...siguenFoco].flatMap((f) => tarjetasDelFoco(f, nuevoEstado).slice(0, 6).map((t) => t.id)));
       desactivar(ctx, 
         activasDe(
           (n) =>
@@ -1181,7 +1268,9 @@ async function aplicar(ctx: Contexto, extras: Extras, a: Accion, ef: Efectos): P
       return;
     }
     case 'cambiar_foco': {
-      if (!focosFase2(agenda).includes(a.carrera_id)) throw new ErrorGuia(400, 'Esa carrera no está entre las que revisas en la fase 2.');
+      if (!focosDeFase(agenda).includes(a.carrera_id)) {
+        throw new ErrorGuia(400, `Esa carrera no está entre las que revisas en la fase ${sesion.fase_actual >= 3 ? 3 : 2}.`);
+      }
       actualizarSesion(ctx, { foco_actual: a.carrera_id });
       evento(`Ahora ves ${nombreCarrera(ctx, a.carrera_id)}`);
       return;
@@ -1191,7 +1280,7 @@ async function aplicar(ctx: Contexto, extras: Extras, a: Accion, ef: Efectos): P
         throw new ErrorGuia(400, 'Elige una reacción: me entusiasma, lo aceptaría o me desanimaría.');
       }
       // Se acepta cualquiera de las 6 tarjetas del foco (las opcionales también suman al puntaje).
-      const focos = focosFase2(agenda).filter((f) => tarjetasDelFoco(f, agenda).slice(0, 6).some((t) => t.id === a.tarjeta_id));
+      const focos = todosLosFocos(agenda).filter((f) => tarjetasDelFoco(f, agenda).slice(0, 6).some((t) => t.id === a.tarjeta_id));
       if (!focos.length) throw new ErrorGuia(404, 'Esa tarjeta no está entre las de tus carreras.');
       if (a.carrera_id && !focos.includes(a.carrera_id)) throw new ErrorGuia(400, 'Esa tarjeta no es de esa carrera.');
       const vigente = focoVigente(agenda);
@@ -1265,7 +1354,9 @@ async function aplicar(ctx: Contexto, extras: Extras, a: Accion, ef: Efectos): P
               ? { tipo: 'no_sabe_carreras', valor: true }
               : s.efecto.accion === 'ir_fase_2'
                 ? { tipo: 'ir_fase', fase: 2 }
-                : s.efecto.accion === 'terminar'
+                : s.efecto.accion === 'ir_fase_3'
+                  ? { tipo: 'ir_fase', fase: 3 }
+                  : s.efecto.accion === 'terminar'
                   ? { tipo: 'terminar' }
                   : objetivo.tipo === 'otro_foco'
                     ? { tipo: 'cambiar_foco', carrera_id: objetivo.carrera_id }
@@ -1337,19 +1428,57 @@ async function aplicar(ctx: Contexto, extras: Extras, a: Accion, ef: Efectos): P
           const primero = focosFase2({ ...agenda, fase: 2 })[0];
           ef.mensajesIa.push(inicioFase2(primero ? nombreCarrera(ctx, primero) : null));
         }
+      } else if (a.fase === 3) {
+        const avance = puedeAvanzar(2, agenda);
+        if (!avance.ok) throw faltanError('Antes de ver otras carreras, completemos lo pendiente de las tuyas.', avance, t);
+        // Las sugeridas se calculan una sola vez, la primera vez que entra a la fase 3.
+        let sugeridas = sesion.sugeridas;
+        if (sugeridas === null) {
+          sugeridas = await elegirSugeridas(ctx, ef);
+          const nombres = sugeridas.map((s) => nombreCarrera(ctx, s.carrera_id));
+          ef.mensajesIa.push(
+            sugeridas.length
+              ? `Con lo que me contaste, te propongo mirar ${nombres.length === 1 ? 'una carrera' : `${nombres.length} carreras`} que no tenías en tu lista. Revisa cada una igual que las tuyas.`
+              : 'Busqué otras carreras de tus familias más afines en tus lugares y no encontré ninguna más. Elige cuáles quieres poner en la balanza.',
+            ...sugeridas.map((s, i) => `${nombres[i]}: ${s.razon}`),
+          );
+        }
+        actualizarSesion(ctx, { fase_actual: 3, fase_max: Math.max(sesion.fase_max, 3), sugeridas });
+        evento('Pasaste a la fase 3 · Abre y elige', 3);
       } else {
         actualizarSesion(ctx, { fase_actual: 1 });
         evento('Volviste a la fase 1 · Punto de partida', 1);
       }
       return;
     }
+    case 'finalista': {
+      if (sesion.fase_actual < 3) throw new ErrorGuia(400, 'La balanza se arma en la fase 3 · Abre y elige.');
+      if (!candidatasFinalistas(agenda).includes(a.carrera_id)) {
+        throw new ErrorGuia(400, 'Esa carrera no está entre las que revisaste ni entre las sugeridas.');
+      }
+      const actuales = finalistasVigentes(agenda);
+      const nombre = nombreCarrera(ctx, a.carrera_id);
+      if (a.valor) {
+        if (actuales.includes(a.carrera_id)) throw new ErrorGuia(400, `${nombre} ya está en tu balanza.`);
+        if (actuales.length >= MAX_FINALISTAS) {
+          throw new ErrorGuia(400, `Puedes poner hasta ${MAX_FINALISTAS} carreras en la balanza. Quita una para añadir otra.`);
+        }
+        actualizarSesion(ctx, { finalistas: [...actuales, a.carrera_id] });
+        evento(`Pusiste ${nombre} en tu balanza`);
+      } else {
+        if (!actuales.includes(a.carrera_id)) throw new ErrorGuia(400, `${nombre} no está en tu balanza.`);
+        actualizarSesion(ctx, { finalistas: actuales.filter((c) => c !== a.carrera_id) });
+        evento(`Quitaste ${nombre} de tu balanza`);
+      }
+      return;
+    }
     case 'terminar': {
       const t = contextoTextos(ctx, extras);
-      if (sesion.fase_actual < 2) {
-        throw faltanError('Primero pasa a la fase 2 · Conoce la realidad.', puedeAvanzar(1, agenda), t);
+      if (sesion.fase_actual < 3) {
+        throw faltanError('Primero pasa a la fase 3 · Abre y elige.', puedeAvanzar(2, agenda), t);
       }
-      const avance = puedeAvanzar(2, agenda);
-      if (!avance.ok) throw faltanError('Antes de terminar, completemos lo pendiente de tus carreras.', avance, t);
+      const avance = puedeAvanzar(3, agenda);
+      if (!avance.ok) throw faltanError('Antes de terminar, completemos lo pendiente.', avance, t);
       // guia_guardar pone terminada_at solo si sigue vacía; si no, 409 (ERROR_GUIA_TERMINADA).
       ctx.lote.terminar = true;
       evento('Terminaste la guía');

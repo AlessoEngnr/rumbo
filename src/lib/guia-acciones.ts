@@ -18,7 +18,9 @@ export type Accion =
   | { tipo: "editar_nota"; nota_id: string; resumen?: string; valor?: string }
   /** `para`: clave del pendiente al que responde (claveObjetivo, en estado.siguiente.clave). */
   | { tipo: "sugerencia"; id: string; para: string }
-  | { tipo: "ir_fase"; fase: 1 | 2 }
+  | { tipo: "ir_fase"; fase: 1 | 2 | 3 }
+  /** Fase 3: pone (valor true) o quita una carrera de la balanza. */
+  | { tipo: "finalista"; carrera_id: string; valor: boolean }
   | { tipo: "terminar" };
 
 export const TIPOS_ACCION = [
@@ -35,6 +37,7 @@ export const TIPOS_ACCION = [
   "editar_nota",
   "sugerencia",
   "ir_fase",
+  "finalista",
   "terminar",
 ] as const satisfies readonly Accion["tipo"][];
 
@@ -106,8 +109,12 @@ export function validarAccion(cuerpo: unknown): Resultado {
       }
       return ok({ tipo: "sugerencia", id: b.id, para: b.para });
     case "ir_fase":
-      if (b.fase !== 1 && b.fase !== 2) return { error: "Por ahora la guía solo tiene las fases 1 y 2." };
+      if (b.fase !== 1 && b.fase !== 2 && b.fase !== 3) return { error: "Por ahora la guía solo tiene las fases 1, 2 y 3." };
       return ok({ tipo: "ir_fase", fase: b.fase });
+    case "finalista":
+      if (!esUuid(b.carrera_id)) return { error: "Elige una carrera válida." };
+      if (typeof b.valor !== "boolean") return { error: "Indica si la pones o la quitas de tu balanza." };
+      return ok({ tipo: "finalista", carrera_id: b.carrera_id, valor: b.valor });
     case "terminar":
       return ok({ tipo: "terminar" });
     default:

@@ -166,6 +166,8 @@ export type FocoVista = {
   nombre: string;
   /** true si no está en tus carreras: es la de la familia n.º 1 del test. */
   de_test: boolean;
+  /** true si es una carrera sugerida en la fase 3. */
+  sugerida: boolean;
   progreso: { hechos: number; total: number };
   completo: boolean;
 };
@@ -187,6 +189,25 @@ export type LienzoFase2 = {
   eje: { eje: Eje; nombre: string; nota: NotaVista | null } | null;
 };
 
+/** Fase 3: una carrera sugerida, con por qué Rumbo la propone. */
+export type SugeridaVista = { carrera: CarreraVista; razon: string; origen: "ia" | "regla" };
+
+/** Fase 3: una carrera que se puede poner en la balanza. */
+export type CandidataVista = CarreraVista & {
+  /** De dónde salió: tus carreras, la de tu test (fase 2) o una sugerida (fase 3). */
+  origen: "mente" | "test" | "sugerida";
+  seleccionada: boolean;
+};
+
+export type LienzoFase3 = {
+  /** Vacía si no hubo ninguna viable en tus lugares. */
+  sugeridas: SugeridaVista[];
+  /** La sugerida en pantalla, con el mismo lienzo de la fase 2. */
+  foco: LienzoFase2 | null;
+  candidatas: CandidataVista[];
+  balanza: { min: number; max: number; elegidas: number; pendiente: PendienteVista };
+};
+
 export type MensajeVista = { id: string; fase: number; rol: RolMensaje; texto: string; created_at: string };
 
 export type AvanceVista = { ok: boolean; faltan: { objetivo: Avance["faltan"][number]; etiqueta: string }[] };
@@ -194,7 +215,7 @@ export type AvanceVista = { ok: boolean; faltan: { objetivo: Avance["faltan"][nu
 export type EstadoGuia = {
   evaluacion_id: string;
   grupo: "pre" | "uni";
-  fase: 1 | 2;
+  fase: 1 | 2 | 3;
   fase_max: number;
   terminada: boolean;
   perfil: { inicial: Perfil; codigo: [Dimension, Dimension, Dimension]; nombre: string };
@@ -215,17 +236,20 @@ export type EstadoGuia = {
   notas: NotaVista[];
   /** Títulos de las tarjetas con reacción, para «Tus reacciones». */
   tarjetas_reaccionadas: Record<string, { titulo: string; carrera_id: string | null }>;
+  /** Focos de la fase en pantalla: en la 3, las sugeridas; si no, los de la fase 2. */
   focos: FocoVista[];
-  /** El foco en pantalla (foco_actual si sigue siendo foco; si no, el primero). */
+  /** El foco en pantalla (foco_actual si sigue siendo foco de la fase; si no, el primero). */
   foco_actual: string | null;
-  lienzo: { fase1: { familias: FamiliaFase1[] }; fase2: LienzoFase2 | null };
-  /** Pendientes de la fase en pantalla (en la 2, los del foco). */
+  lienzo: { fase1: { familias: FamiliaFase1[] }; fase2: LienzoFase2 | null; fase3: LienzoFase3 | null };
+  /** Pendientes de la fase en pantalla (en la 2 y la 3, los del foco). */
   pendientes: PendienteVista[];
   /** clave: la del pendiente (claveObjetivo); las sugerencias se envían con ella en `para`. */
   siguiente: { objetivo: Objetivo; clave: string; etiqueta: string; pregunta: string; sugerencias: SugerenciaVista[] };
-  avance: { fase1: AvanceVista; fase2: AvanceVista };
-  /** Resumen del cierre provisional (sección 12) cuando la fase 2 está completa. */
+  avance: { fase1: AvanceVista; fase2: AvanceVista; fase3: AvanceVista };
+  /** Resumen del cierre provisional (sección 12) cuando la fase 3 está completa. */
   cierre: { texto: string } | null;
+  /** Chat con IA: si se puede escribir y cuántas llamadas quedan (tope por evaluación). */
+  ia: { disponible: boolean; restantes: number };
   /**
    * GET /api/guia/estado: los últimos 50 de cada fase. POST /api/guia/accion: solo los
    * nuevos de esa acción (la pantalla los añade a los que ya tiene).

@@ -74,7 +74,10 @@ test("validarAccion: forma del cuerpo", () => {
   assert.match(validarAccion({ ...base, tipo: "editar_nota", nota_id: UUID, resumen: "x".repeat(161) }).error, /160/);
   assert.match(validarAccion({ ...base, tipo: "editar_nota", nota_id: UUID, resumen: "   " }).error, /vacío/);
   assert.match(validarAccion({ ...base, tipo: "editar_nota", nota_id: UUID }).error, /texto o el valor/);
-  assert.match(validarAccion({ ...base, tipo: "ir_fase", fase: 3 }).error, /fases 1 y 2/);
+  assert.match(validarAccion({ ...base, tipo: "ir_fase", fase: 4 }).error, /fases 1, 2 y 3/);
+  assert.deepEqual(validarAccion({ ...base, tipo: "ir_fase", fase: 3 }).accion, { tipo: "ir_fase", fase: 3 });
+  assert.deepEqual(validarAccion({ ...base, tipo: "finalista", carrera_id: base.evaluacion_id, valor: true }).accion, { tipo: "finalista", carrera_id: base.evaluacion_id, valor: true });
+  assert.match(validarAccion({ ...base, tipo: "finalista", carrera_id: base.evaluacion_id }).error, /balanza/);
   assert.match(validarAccion({ ...base, tipo: "volar" }).error, /Acción desconocida/);
 });
 
