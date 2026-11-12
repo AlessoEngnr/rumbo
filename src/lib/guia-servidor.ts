@@ -10,6 +10,7 @@ import { leerPerfiles } from '@/lib/guia-puntaje-servidor';
 import {
   candidatasFinalistas,
   ejeDelFoco,
+  eleccionVigente,
   finalistasVigentes,
   focosDeFase,
   focosFase2,
@@ -20,7 +21,9 @@ import {
   minFinalistas,
   pendientesFase1,
   pendientesFase3,
+  pendientesFase4,
   pendientesFoco,
+  planBVigente,
   todosLosFocos,
   pideLejania,
   progresoFoco,
@@ -61,8 +64,10 @@ import {
   type EstadoGuia,
   type CandidataVista,
   type FamiliaFase1,
+  type FilaBalanzaVista,
   type LienzoFase2,
   type LienzoFase3,
+  type LienzoFase4,
   type MensajeVista,
   type NotaVista,
   type PendienteVista,
@@ -86,6 +91,16 @@ import {
 } from '@/lib/guia-ia';
 import { candidatasSugerencia, sugerirPorRegla, type Candidata } from '@/lib/guia-sugerir';
 import {
+  coincidencias,
+  DETALLE_CRITERIO,
+  mejoresPorCriterio,
+  NOMBRE_CRITERIO,
+  puntajeGusto,
+  valorNumerico,
+  type ValoresCarrera,
+} from '@/lib/guia-balanza';
+import {
+  CRITERIOS,
   MAX_CARRERAS_EN_MENTE,
   MAX_LUGARES,
   VALORES_EJE,
@@ -306,8 +321,13 @@ type HechosGuia = {
   /** carrera_id → servicio_post_egreso e ingreso_egresados vigentes. */
   deCarrera: Map<string, FilaHecho[]>;
   /** duracion_anios de las ofertas visibles, con su carrera y su departamento del catálogo. */
-  duraciones: { hecho: FilaHecho; carrera_id: string; departamento: string }[];
+  duraciones: HechoDeOferta[];
+  /** Todos los hechos de oferta (duración, pensión y admisión) con su carrera y departamento. */
+  deOferta: HechoDeOferta[];
 };
+type HechoDeOferta = { hecho: FilaHecho; carrera_id: string; departamento: string };
+/** Atributos de oferta que usa la guía (fase 2: duración; fase 4: además pensión y admisión). */
+const ATRIBUTOS_OFERTA = new Set(['duracion_anios', 'pension_ciclo', 'modalidades_admision']);
 
 /** Hechos vigentes que usa la guía (v_hechos_vigentes) y la oferta de cada duración (v_catalogo). */
 const leerHechos = enMemoria<HechosGuia>(async () => {
@@ -319,7 +339,7 @@ const leerHechos = enMemoria<HechosGuia>(async () => {
       .order('id')
       .range(desde, hasta),
   );
-  const conOferta = hechos.filter((h) => h.atributo_clave === 'duracion_anios' && h.oferta_id);
+  const conOferta = hechos.filter((h) => ATRIBUTOS_OFERTA.has(h.atributo_clave) && h.oferta_id);
   const ofertas = new Map<string, { carrera_id: string; departamento: string }>();
   const partes = await Promise.all(
     lotes(unicos(conOferta.map((h) => h.oferta_id!))).map((l) => db.from('v_catalogo').select('oferta_id, carrera_id, departamento').in('oferta_id', l)),
@@ -338,13 +358,15 @@ const leerHechos = enMemoria<HechosGuia>(async () => {
     if (!h.carrera_id || (h.atributo_clave !== 'servicio_post_egreso' && h.atributo_clave !== 'ingreso_egresados')) continue;
     deCarrera.set(h.carrera_id, [...(deCarrera.get(h.carrera_id) ?? []), sinEntidad(h)]);
   }
+  const deOferta: HechoDeOferta[] = conOferta.flatMap((h) => {
+    const o = ofertas.get(h.oferta_id!);
+    return o ? [{ hecho: sinEntidad(h), carrera_id: o.carrera_id, departamento: o.departamento }] : [];
+  });
   return {
     porId: new Map(hechos.map((h) => [h.id, sinEntidad(h)])),
     deCarrera,
-    duraciones: conOferta.flatMap((h) => {
-      const o = ofertas.get(h.oferta_id!);
-      return o ? [{ hecho: sinEntidad(h), carrera_id: o.carrera_id, departamento: o.departamento }] : [];
-    }),
+    duraciones: deOferta.filter((d) => d.hecho.atributo_clave === 'duracion_anios'),
+    deOferta,
   };
 });
 
@@ -414,6 +436,9 @@ async function leerBase(id: string, mensajes: number): Promise<Base> {
   // Sin la migración 0005, la fase 3 no puede guardar sus sugeridas ni la balanza: mejor un error claro.
   if (r.sesion && !('sugeridas' in r.sesion)) {
     throw new Error('Falta aplicar supabase/migrations/0005_guia_fase3_ia.sql en Supabase (guia_sesion.sugeridas no existe).');
+  }
+  if (r.sesion && !('prioridades' in r.sesion)) {
+    throw new Error('Falta aplicar supabase/migrations/0006_guia_fase4.sql en Supabase (guia_sesion.prioridades no existe).');
   }
   const e = r.evaluacion;
   if (!e || !r.participante) throw new ErrorGuia(404, ERROR_NO_EXISTE);
@@ -697,6 +722,118 @@ function duracionDe(hechos: FilaHecho[]): DatoClave | null {
   };
 }
 
+// ---------------------------------------------------------------------
+// Fase 4: la balanza (comparativa de las finalistas, de la caché y las notas)
+// ---------------------------------------------------------------------
+const numeros = (xs: (number | null)[]) => xs.filter((x): x is number => x != null && Number.isFinite(x));
+
+/** Pensión: un solo texto si todas coinciden; si no, «de S/ 900 a S/ 2500 por ciclo». */
+function pensionDe(hechos: FilaHecho[]): DatoClave | null {
+  if (!hechos.length) return null;
+  const textos = unicos(hechos.map((h) => h.texto_corto));
+  const mins = numeros(hechos.map((h) => valorNumerico(h.valor, 'min')));
+  const maxs = numeros(hechos.map((h) => valorNumerico(h.valor, 'max')));
+  const texto = textos.length === 1 || !mins.length ? textos[0] : `de S/ ${Math.min(...mins)} a S/ ${Math.max(...maxs)} por ciclo`;
+  return {
+    texto,
+    fuente: unicos(hechos.map((h) => h.fuente_nombre)).join(' · '),
+    url: hechos.length === 1 ? hechos[0].url : null,
+    hecho_ids: hechos.map((h) => h.id),
+  };
+}
+
+/** Admisión: las modalidades distintas de sus universidades (hasta 3). */
+function admisionDe(hechos: FilaHecho[]): DatoClave | null {
+  if (!hechos.length) return null;
+  return {
+    texto: unicos(hechos.map((h) => h.texto_corto)).slice(0, 3).join(' · '),
+    fuente: unicos(hechos.map((h) => h.fuente_nombre)).join(' · '),
+    url: hechos.length === 1 ? hechos[0].url : null,
+    hecho_ids: hechos.map((h) => h.id),
+  };
+}
+
+/** Horas para comparar cercanía: misma ciudad 0, sin carretera 999, sin estimado null. */
+const horasComparables = (t: Trayecto | null | undefined) => (!t ? null : mismaCiudad(t) ? 0 : t.sin_ruta || t.horas == null ? 999 : t.horas);
+
+function carreraVista(ctx: Contexto, id: string): CarreraVista {
+  const c = ctx.cat.porId.get(id);
+  const familia_id = c?.familia_id ?? ctx.agenda.familiaDeCarrera[id] ?? null;
+  const nombres = Object.fromEntries(ctx.geo.departamentos.map((d) => [d.codigo, d.nombre]));
+  return {
+    id,
+    nombre: nombreCarrera(ctx, id),
+    familia_id,
+    familia: nombreFamilia(ctx, familia_id),
+    oferta: c ? ofertaEnLugares(c, lugaresDeBusqueda(ctx.sesion), nombres) : [],
+    en_mente: ctx.sesion.carreras_en_mente.includes(id),
+  };
+}
+
+type Balanza = { filas: FilaBalanzaVista[]; valores: ValoresCarrera[]; mejores: ReturnType<typeof mejoresPorCriterio>; hechoIds: string[] };
+
+/** Todo lo que se compara de cada finalista (sección 4c). */
+function balanzaDe(ctx: Contexto): Balanza {
+  const { agenda, sesion } = ctx;
+  const nombresCat = new Set(
+    lugaresDeBusqueda(sesion)
+      .map((d) => ctx.geo.nombreCatalogo.get(d))
+      .filter((x): x is string => !!x),
+  );
+  const ranking = rankingDe(ctx);
+  const focos2 = focosFase2(agenda);
+  const sugeridas = new Set((sesion.sugeridas ?? []).map((s) => s.carrera_id));
+  const { deOferta, deCarrera } = ctx.base.hechos;
+
+  const filas = finalistasVigentes(agenda).map((c) => {
+    const vc = carreraVista(ctx, c);
+    const deEsta = deOferta.filter((d) => d.carrera_id === c && nombresCat.has(d.departamento)).map((d) => d.hecho);
+    const de = (atributo: string) => deEsta.filter((h) => h.atributo_clave === atributo);
+    const ingresos = (deCarrera.get(c) ?? []).filter((h) => h.atributo_clave === 'ingreso_egresados');
+    const datos = {
+      duracion: duracionDe(de('duracion_anios')),
+      ingreso: datoDe(ingresos),
+      pension: pensionDe(de('pension_ciclo')),
+      admision: admisionDe(de('modalidades_admision')),
+    };
+    const cerca =
+      vc.oferta
+        .map((o) => ({ o, t: ctx.trayectos[o.departamento] ?? null }))
+        .sort((a, b) => (horasComparables(a.t) ?? 1e9) - (horasComparables(b.t) ?? 1e9))[0] ?? null;
+    const reacciones = ctx.notas.filter((n) => n.tipo === 'reaccion' && n.carrera_id === c);
+    const cuenta = (v: ValorReaccion) => reacciones.filter((n) => n.valor === v).length;
+    const puesto = vc.familia_id ? ranking.findIndex((f) => f.id === vc.familia_id) : -1;
+    const valor: ValoresCarrera = {
+      carrera_id: c,
+      gusto: puntajeGusto(reacciones.map((n) => n.valor as ValorReaccion)),
+      afinidad: puesto >= 0 ? ranking[puesto].final : null,
+      duracion: numeros(de('duracion_anios').map((h) => valorNumerico(h.valor, 'min'))).reduce<number | null>((m, x) => (m == null ? x : Math.min(m, x)), null),
+      ingresos: numeros(ingresos.map((h) => valorNumerico(h.valor, 'max'))).reduce<number | null>((m, x) => (m == null ? x : Math.max(m, x)), null),
+      costo: numeros(de('pension_ciclo').map((h) => valorNumerico(h.valor, 'min'))).reduce<number | null>((m, x) => (m == null ? x : Math.min(m, x)), null),
+      cercania: cerca ? horasComparables(cerca.t) : null,
+    };
+    const fila: Omit<FilaBalanzaVista, 'destaca'> = {
+      carrera: vc,
+      origen: sugeridas.has(c) && !focos2.includes(c) ? 'sugerida' : focos2.includes(c) && !vc.en_mente ? 'test' : 'mente',
+      familia_puesto: puesto >= 0 ? puesto + 1 : null,
+      datos,
+      cercania: cerca ? { departamento: cerca.o.departamento, nombre: cerca.o.nombre, trayecto: vistaTrayecto(cerca.t) } : null,
+      reacciones: { entusiasma: cuenta('entusiasma'), aceptaria: cuenta('aceptaria'), desanimaria: cuenta('desanimaria') },
+      motivo: ctx.notas.find((n) => n.tipo === 'motivo_carrera' && n.carrera_id === c)?.resumen ?? null,
+      porques: reacciones.map((n) => n.resumen?.trim()).filter((x): x is string => !!x).slice(0, 3),
+    };
+    return { fila, valor, ids: Object.values(datos).flatMap((d) => d?.hecho_ids ?? []) };
+  });
+  const valores = filas.map((f) => f.valor);
+  const mejores = mejoresPorCriterio(valores);
+  return {
+    filas: filas.map(({ fila }) => ({ ...fila, destaca: coincidencias(fila.carrera.id, mejores, sesion.prioridades) })),
+    valores,
+    mejores,
+    hechoIds: unicos(filas.flatMap((f) => f.ids)),
+  };
+}
+
 function calcularExtras(ctx: Contexto): Extras {
   const foco = ctx.sesion.fase_actual >= 2 ? focoVigente(ctx.agenda) : null;
   if (!foco) return { datos: null, fuentes: {} };
@@ -800,7 +937,12 @@ const vistaAvance = (a: Avance, t: ContextoTextos): AvanceVista => ({
 /** Resumen del cierre provisional (sección 12), con las carreras que puso en la balanza. */
 function textoCierre(ctx: Contexto, top3: { id: string; nombre: string }[]): string {
   const finalistas = finalistasVigentes(ctx.agenda).map((c) => nombreCarrera(ctx, c));
-  const balanza = finalistas.length ? ` Para comparar elegiste ${lista(finalistas)}.` : '';
+  const eleccion = eleccionVigente(ctx.agenda);
+  const planB = planBVigente(ctx.agenda);
+  const elegida = eleccion
+    ? `; tu primera opción es ${nombreCarrera(ctx, eleccion)}${planB ? ` y tu plan B, ${nombreCarrera(ctx, planB)}` : ''}`
+    : '';
+  const balanza = finalistas.length ? ` Pusiste en la balanza ${lista(finalistas)}${elegida}.` : '';
   return textoCierreBase(ctx, top3) + balanza;
 }
 
@@ -866,9 +1008,9 @@ function armar(ctx: Contexto, extras: Extras, mensajes: MensajeVista[]): EstadoG
     };
   });
 
-  const fase: 1 | 2 | 3 = sesion.fase_actual >= 3 ? 3 : sesion.fase_actual >= 2 ? 2 : 1;
+  const fase: 1 | 2 | 3 | 4 = sesion.fase_actual >= 4 ? 4 : sesion.fase_actual >= 3 ? 3 : sesion.fase_actual >= 2 ? 2 : 1;
   const focos2 = focosFase2(agenda);
-  const focos = fase === 3 ? focosFase3(agenda) : focos2;
+  const focos = fase === 4 ? [] : fase === 3 ? focosFase3(agenda) : focos2;
   const foco = focoVigente(agenda);
   const sugeridas = new Map((sesion.sugeridas ?? []).map((s) => [s.carrera_id, s]));
   const esDeTest = (c: string) => focos2.includes(c) && !sesion.carreras_en_mente.includes(c);
@@ -949,6 +1091,23 @@ function armar(ctx: Contexto, extras: Extras, mensajes: MensajeVista[]): EstadoG
   const siguiente = siguientePendiente(agenda);
   const avance2 = puedeAvanzar(2, agenda);
   const avance3 = puedeAvanzar(3, agenda);
+  const avance4 = puedeAvanzar(4, agenda);
+
+  let fase4: LienzoFase4 | null = null;
+  if (fase === 4) {
+    const b = balanzaDe(ctx);
+    const eleccion = eleccionVigente(agenda);
+    fase4 = {
+      criterios: CRITERIOS.map((id) => ({ id, nombre: NOMBRE_CRITERIO[id], mide: DETALLE_CRITERIO[id].mide })),
+      prioridades: sesion.prioridades,
+      filas: b.filas,
+      mejores: b.mejores,
+      eleccion,
+      plan_b: planBVigente(agenda),
+      nota_eleccion: eleccion ? notaDe((n) => n.tipo === 'eleccion' && n.carrera_id === eleccion) : null,
+      pendientes: vistaPendientes(pendientesFase4(agenda), t),
+    };
+  }
   const top3 = ranking.slice(0, 3);
 
   return {
@@ -1000,9 +1159,15 @@ function armar(ctx: Contexto, extras: Extras, mensajes: MensajeVista[]): EstadoG
       };
     }),
     foco_actual: foco,
-    lienzo: { fase1: { familias: fase1 }, fase2, fase3 },
+    lienzo: { fase1: { familias: fase1 }, fase2, fase3, fase4 },
     pendientes:
-      fase === 1 ? vistaPendientes(pendientesFase1(agenda), t) : foco ? vistaPendientes(pendientesFoco(foco, agenda), t) : [],
+      fase === 1
+        ? vistaPendientes(pendientesFase1(agenda), t)
+        : fase === 4
+          ? (fase4?.pendientes ?? [])
+          : foco
+            ? vistaPendientes(pendientesFoco(foco, agenda), t)
+            : [],
     siguiente: {
       objetivo: siguiente,
       clave: claveObjetivo(siguiente),
@@ -1010,8 +1175,13 @@ function armar(ctx: Contexto, extras: Extras, mensajes: MensajeVista[]): EstadoG
       pregunta: preguntaDe(siguiente, t),
       sugerencias: sugerenciasDe(siguiente, t).map(({ id, texto }) => ({ id, texto })),
     },
-    avance: { fase1: vistaAvance(puedeAvanzar(1, agenda), t), fase2: vistaAvance(avance2, t), fase3: vistaAvance(avance3, t) },
-    cierre: (fase === 3 && avance3.ok) || sesion.terminada_at ? { texto: textoCierre(ctx, top3) } : null,
+    avance: {
+      fase1: vistaAvance(puedeAvanzar(1, agenda), t),
+      fase2: vistaAvance(avance2, t),
+      fase3: vistaAvance(avance3, t),
+      fase4: vistaAvance(avance4, t),
+    },
+    cierre: (fase === 4 && avance4.ok) || sesion.terminada_at ? { texto: textoCierre(ctx, top3) } : null,
     ia: estadoIa(sesion),
     mensajes,
     nota_osm: NOTA_OSM,
@@ -1696,6 +1866,8 @@ async function aplicar(ctx: Contexto, extras: Extras, a: Accion, ef: Efectos): P
                 ? { tipo: 'ir_fase', fase: 2 }
                 : s.efecto.accion === 'ir_fase_3'
                   ? { tipo: 'ir_fase', fase: 3 }
+                  : s.efecto.accion === 'ir_fase_4'
+                    ? { tipo: 'ir_fase', fase: 4 }
                   : s.efecto.accion === 'terminar'
                   ? { tipo: 'terminar' }
                   : objetivo.tipo === 'otro_foco'
@@ -1752,6 +1924,12 @@ async function aplicar(ctx: Contexto, extras: Extras, a: Accion, ef: Efectos): P
           guardarNota(ctx, { ...base, tipo: 'eje', eje: objetivo.eje, valor }, previa, msg);
           return;
         }
+        case 'porque_eleccion': {
+          const previa = activasDe((n) => n.tipo === 'eleccion' && n.carrera_id === objetivo.carrera_id).at(-1) ?? null;
+          const msg = evento(`Anotado: por qué ${nombreCarrera(ctx, objetivo.carrera_id)} es tu primera opción`);
+          guardarNota(ctx, { ...base, tipo: 'eleccion', carrera_id: objetivo.carrera_id }, previa, msg);
+          return;
+        }
         default:
           throw new Error(`sugerencia ${s.id} con nota para ${objetivo.tipo}`);
       }
@@ -1783,7 +1961,19 @@ async function aplicar(ctx: Contexto, extras: Extras, a: Accion, ef: Efectos): P
           ef.mensajesIa.push({ texto: intro, ...elegidas.auditoria }, ...sugeridas.map((s, i) => `${nombres[i]}: ${s.razon}`));
         }
         actualizarSesion(ctx, { fase_actual: 3, fase_max: Math.max(sesion.fase_max, 3), sugeridas });
-        evento('Pasaste a la fase 3 · Abre y elige', 3);
+        evento(sesion.fase_actual > 3 ? 'Volviste a la fase 3 · Abre y elige' : 'Pasaste a la fase 3 · Abre y elige', 3);
+      } else if (a.fase === 4) {
+        if (sesion.fase_actual < 3) throw new ErrorGuia(400, 'Primero pasa a la fase 3 · Abre y elige.');
+        const avance = puedeAvanzar(3, agenda);
+        if (!avance.ok) throw faltanError('Antes de ponerlas en la balanza, completemos lo pendiente.', avance, t);
+        const primeraVez = sesion.fase_max < 4;
+        actualizarSesion(ctx, { fase_actual: 4, fase_max: Math.max(sesion.fase_max, 4), foco_actual: null });
+        evento('Pasaste a la fase 4 · Pon en la balanza', 4);
+        if (primeraVez) {
+          ef.mensajesIa.push(
+            'Aquí tienes tus carreras lado a lado, con datos verificados y lo que me contaste de cada una. Donde no hay dato, lo verás como «Sin dato verificado».',
+          );
+        }
       } else {
         actualizarSesion(ctx, { fase_actual: 1 });
         evento('Volviste a la fase 1 · Punto de partida', 1);
@@ -1809,17 +1999,58 @@ async function aplicar(ctx: Contexto, extras: Extras, a: Accion, ef: Efectos): P
         evento(`Pusiste ${nombre} en tu balanza`);
       } else {
         if (!actuales.includes(a.carrera_id)) throw new ErrorGuia(400, `${nombre} no está en tu balanza.`);
-        actualizarSesion(ctx, { finalistas: actuales.filter((c) => c !== a.carrera_id) });
+        // Si era su primera opción o su plan B, deja de serlo.
+        actualizarSesion(ctx, {
+          finalistas: actuales.filter((c) => c !== a.carrera_id),
+          ...(sesion.eleccion === a.carrera_id ? { eleccion: null } : {}),
+          ...(sesion.plan_b === a.carrera_id ? { plan_b: null } : {}),
+        });
         evento(`Quitaste ${nombre} de tu balanza`);
       }
       return;
     }
+    case 'prioridades': {
+      if (sesion.fase_actual < 4) throw new ErrorGuia(400, 'Lo que más te importa se marca en la fase 4 · Pon en la balanza.');
+      actualizarSesion(ctx, { prioridades: a.lista });
+      evento(
+        a.lista.length
+          ? `Lo que más te importa: ${lista(a.lista.map((c) => NOMBRE_CRITERIO[c].toLocaleLowerCase('es')))}`
+          : 'Quitaste lo que más te importa',
+      );
+      return;
+    }
+    case 'elegir': {
+      if (sesion.fase_actual < 4) throw new ErrorGuia(400, 'Tu primera opción se elige en la fase 4 · Pon en la balanza.');
+      if (!finalistasVigentes(agenda).includes(a.carrera_id)) throw new ErrorGuia(400, 'Esa carrera no está en tu balanza.');
+      const nombre = nombreCarrera(ctx, a.carrera_id);
+      if (a.rol === 'primera') {
+        if (eleccionVigente(agenda) === a.carrera_id) throw new ErrorGuia(400, `${nombre} ya es tu primera opción.`);
+        // Si era el plan B, sube a primera y el plan B queda libre. El porqué de otra carrera ya no aplica.
+        actualizarSesion(ctx, { eleccion: a.carrera_id, ...(sesion.plan_b === a.carrera_id ? { plan_b: null } : {}) });
+        desactivar(ctx, activasDe((n) => n.tipo === 'eleccion' && n.carrera_id !== a.carrera_id).map((n) => n.id));
+        evento(`Tu primera opción: ${nombre}`);
+      } else {
+        if (eleccionVigente(agenda) === a.carrera_id) throw new ErrorGuia(400, `${nombre} ya es tu primera opción; elige otra como plan B.`);
+        if (planBVigente(agenda) === a.carrera_id) throw new ErrorGuia(400, `${nombre} ya es tu plan B.`);
+        actualizarSesion(ctx, { plan_b: a.carrera_id });
+        evento(`Tu plan B: ${nombre}`);
+      }
+      return;
+    }
+    case 'porque_eleccion': {
+      const eleccion = eleccionVigente(agenda);
+      if (!eleccion) throw new ErrorGuia(400, 'Primero elige tu primera opción en la balanza.');
+      const previa = activasDe((n) => n.tipo === 'eleccion' && n.carrera_id === eleccion).at(-1) ?? null;
+      const msg = evento(`Anotaste por qué ${nombreCarrera(ctx, eleccion)} es tu primera opción`);
+      guardarNota(ctx, { tipo: 'eleccion', carrera_id: eleccion, resumen: a.resumen, origen: 'participante' }, previa, msg);
+      return;
+    }
     case 'terminar': {
       const t = contextoTextos(ctx, extras);
-      if (sesion.fase_actual < 3) {
-        throw faltanError('Primero pasa a la fase 3 · Abre y elige.', puedeAvanzar(2, agenda), t);
+      if (sesion.fase_actual < 4) {
+        throw faltanError('Primero pasa a la fase 4 · Pon en la balanza.', puedeAvanzar(3, agenda), t);
       }
-      const avance = puedeAvanzar(3, agenda);
+      const avance = puedeAvanzar(4, agenda);
       if (!avance.ok) throw faltanError('Antes de terminar, completemos lo pendiente.', avance, t);
       // guia_guardar pone terminada_at solo si sigue vacía; si no, 409 (ERROR_GUIA_TERMINADA).
       ctx.lote.terminar = true;

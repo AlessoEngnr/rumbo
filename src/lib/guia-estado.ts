@@ -3,7 +3,7 @@
 // búsqueda. Sin dependencias de servidor: la pantalla importa los tipos. Imports
 // relativos con .ts para los tests de Node.
 import type { Avance, Objetivo } from "./guia-agenda.ts";
-import type { Eje, OrigenNota, RolMensaje } from "./guia-tipos.ts";
+import type { Criterio, Eje, OrigenNota, RolMensaje } from "./guia-tipos.ts";
 import type { Dimension, Perfil } from "./test.ts";
 
 // ---------------------------------------------------------------------
@@ -208,6 +208,38 @@ export type LienzoFase3 = {
   balanza: { min: number; max: number; elegidas: number; pendiente: PendienteVista };
 };
 
+/** Fase 4: una finalista en la balanza, con todo lo que se compara. */
+export type FilaBalanzaVista = {
+  carrera: CarreraVista;
+  origen: CandidataVista["origen"];
+  /** Puesto de su familia en tu ranking final (1 = la más afín). */
+  familia_puesto: number | null;
+  /** Hechos vigentes en tus lugares; null = «Sin dato verificado». */
+  datos: { duracion: DatoClave | null; ingreso: DatoClave | null; pension: DatoClave | null; admision: DatoClave | null };
+  /** El lugar más cercano de los tuyos donde se ofrece, con su trayecto estimado. */
+  cercania: { departamento: string; nombre: string; trayecto: TrayectoVista | null } | null;
+  /** Tus reacciones a sus tarjetas. */
+  reacciones: { entusiasma: number; aceptaria: number; desanimaria: number };
+  motivo: string | null;
+  /** Tus porqués de sus tarjetas (máx. 3). */
+  porques: string[];
+  /** De lo que priorizaste, en qué destaca frente a las demás (en el orden de tus prioridades). */
+  destaca: Criterio[];
+};
+
+export type LienzoFase4 = {
+  criterios: { id: Criterio; nombre: string; mide: string }[];
+  prioridades: Criterio[];
+  filas: FilaBalanzaVista[];
+  /** Por criterio, qué finalistas tienen el mejor valor (vacío si el criterio no distingue). */
+  mejores: Record<Criterio, string[]>;
+  eleccion: string | null;
+  plan_b: string | null;
+  /** Por qué eligió su primera opción. */
+  nota_eleccion: NotaVista | null;
+  pendientes: PendienteVista[];
+};
+
 export type MensajeVista = { id: string; fase: number; rol: RolMensaje; texto: string; created_at: string };
 
 export type AvanceVista = { ok: boolean; faltan: { objetivo: Avance["faltan"][number]; etiqueta: string }[] };
@@ -215,7 +247,7 @@ export type AvanceVista = { ok: boolean; faltan: { objetivo: Avance["faltan"][nu
 export type EstadoGuia = {
   evaluacion_id: string;
   grupo: "pre" | "uni";
-  fase: 1 | 2 | 3;
+  fase: 1 | 2 | 3 | 4;
   fase_max: number;
   terminada: boolean;
   perfil: { inicial: Perfil; codigo: [Dimension, Dimension, Dimension]; nombre: string };
@@ -240,13 +272,13 @@ export type EstadoGuia = {
   focos: FocoVista[];
   /** El foco en pantalla (foco_actual si sigue siendo foco de la fase; si no, el primero). */
   foco_actual: string | null;
-  lienzo: { fase1: { familias: FamiliaFase1[] }; fase2: LienzoFase2 | null; fase3: LienzoFase3 | null };
+  lienzo: { fase1: { familias: FamiliaFase1[] }; fase2: LienzoFase2 | null; fase3: LienzoFase3 | null; fase4: LienzoFase4 | null };
   /** Pendientes de la fase en pantalla (en la 2 y la 3, los del foco). */
   pendientes: PendienteVista[];
   /** clave: la del pendiente (claveObjetivo); las sugerencias se envían con ella en `para`. */
   siguiente: { objetivo: Objetivo; clave: string; etiqueta: string; pregunta: string; sugerencias: SugerenciaVista[] };
-  avance: { fase1: AvanceVista; fase2: AvanceVista; fase3: AvanceVista };
-  /** Resumen del cierre provisional (sección 12) cuando la fase 3 está completa. */
+  avance: { fase1: AvanceVista; fase2: AvanceVista; fase3: AvanceVista; fase4: AvanceVista };
+  /** Resumen del cierre provisional (sección 12) cuando la fase 4 está completa. */
   cierre: { texto: string } | null;
   /** Chat con IA: si se puede escribir y cuántas llamadas quedan (tope por evaluación). */
   ia: { disponible: boolean; restantes: number };

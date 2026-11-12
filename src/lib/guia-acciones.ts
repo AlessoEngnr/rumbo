@@ -2,7 +2,7 @@
 // Solo revisa la forma; lo que depende de la base (que el lugar exista, que la nota sea
 // del alumno, el máximo de lugares…) lo revisa guia-servidor.ts. Sin dependencias de
 // servidor; imports relativos con .ts para los tests de Node.
-import { MAX_RESUMEN_NOTA, PRESIONES, type Presion } from "./guia-tipos.ts";
+import { CRITERIOS, MAX_PRIORIDADES, MAX_RESUMEN_NOTA, PRESIONES, type Criterio, type Presion } from "./guia-tipos.ts";
 
 export type Accion =
   | { tipo: "residencia"; provincia: string }
@@ -18,11 +18,17 @@ export type Accion =
   | { tipo: "editar_nota"; nota_id: string; resumen?: string; valor?: string }
   /** `para`: clave del pendiente al que responde (claveObjetivo, en estado.siguiente.clave). */
   | { tipo: "sugerencia"; id: string; para: string }
-  | { tipo: "ir_fase"; fase: 1 | 2 | 3 }
+  | { tipo: "ir_fase"; fase: 1 | 2 | 3 | 4 }
   /** Fase 3: pone (valor true) o quita una carrera de la balanza. */
   | { tipo: "finalista"; carrera_id: string; valor: boolean }
   /** Mensaje escrito en el chat: lo responde la IA (sección 9) o, sin IA, un texto de respaldo. */
   | { tipo: "texto"; texto: string }
+  /** Fase 4: lo que más le importa al comparar, en orden (máx. 3). */
+  | { tipo: "prioridades"; lista: Criterio[] }
+  /** Fase 4: marca una finalista como primera opción o plan B. */
+  | { tipo: "elegir"; carrera_id: string; rol: "primera" | "plan_b" }
+  /** Fase 4: por qué eligió su primera opción, escrito por el alumno. */
+  | { tipo: "porque_eleccion"; resumen: string }
   | { tipo: "terminar" };
 
 export const MAX_TEXTO = 600;
@@ -43,6 +49,9 @@ export const TIPOS_ACCION = [
   "ir_fase",
   "finalista",
   "texto",
+  "prioridades",
+  "elegir",
+  "porque_eleccion",
   "terminar",
 ] as const satisfies readonly Accion["tipo"][];
 
@@ -114,12 +123,30 @@ export function validarAccion(cuerpo: unknown): Resultado {
       }
       return ok({ tipo: "sugerencia", id: b.id, para: b.para });
     case "ir_fase":
-      if (b.fase !== 1 && b.fase !== 2 && b.fase !== 3) return { error: "Por ahora la guía solo tiene las fases 1, 2 y 3." };
+      if (b.fase !== 1 && b.fase !== 2 && b.fase !== 3 && b.fase !== 4) return { error: "Por ahora la guía solo tiene las fases 1 a 4." };
       return ok({ tipo: "ir_fase", fase: b.fase });
     case "finalista":
       if (!esUuid(b.carrera_id)) return { error: "Elige una carrera válida." };
       if (typeof b.valor !== "boolean") return { error: "Indica si la pones o la quitas de tu balanza." };
       return ok({ tipo: "finalista", carrera_id: b.carrera_id, valor: b.valor });
+    case "prioridades": {
+      if (!Array.isArray(b.lista) || !b.lista.every((x) => typeof x === "string" && (CRITERIOS as readonly string[]).includes(x))) {
+        return { error: `Las prioridades deben ser una lista con: ${CRITERIOS.join(", ")}.` };
+      }
+      const lista = [...new Set(b.lista as Criterio[])];
+      if (lista.length > MAX_PRIORIDADES) return { error: `Elige hasta ${MAX_PRIORIDADES} cosas que te importen.` };
+      return ok({ tipo: "prioridades", lista });
+    }
+    case "elegir":
+      if (!esUuid(b.carrera_id)) return { error: "Elige una carrera válida." };
+      if (b.rol !== "primera" && b.rol !== "plan_b") return { error: "Indica si es tu primera opción o tu plan B." };
+      return ok({ tipo: "elegir", carrera_id: b.carrera_id, rol: b.rol });
+    case "porque_eleccion": {
+      const resumen = typeof b.resumen === "string" ? b.resumen.replace(/\s+/g, " ").trim() : "";
+      if (!resumen) return { error: "Escribe por qué la elegiste." };
+      if (resumen.length > MAX_RESUMEN_NOTA) return { error: `Puedes escribir hasta ${MAX_RESUMEN_NOTA} caracteres.` };
+      return ok({ tipo: "porque_eleccion", resumen });
+    }
     case "texto": {
       if (typeof b.texto !== "string") return { error: "Escribe tu mensaje." };
       const texto = b.texto.replace(/\s+/g, " ").trim();

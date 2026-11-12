@@ -74,7 +74,15 @@ test("validarAccion: forma del cuerpo", () => {
   assert.match(validarAccion({ ...base, tipo: "editar_nota", nota_id: UUID, resumen: "x".repeat(161) }).error, /160/);
   assert.match(validarAccion({ ...base, tipo: "editar_nota", nota_id: UUID, resumen: "   " }).error, /vacío/);
   assert.match(validarAccion({ ...base, tipo: "editar_nota", nota_id: UUID }).error, /texto o el valor/);
-  assert.match(validarAccion({ ...base, tipo: "ir_fase", fase: 4 }).error, /fases 1, 2 y 3/);
+  assert.match(validarAccion({ ...base, tipo: "ir_fase", fase: 5 }).error, /fases 1 a 4/);
+  assert.deepEqual(validarAccion({ ...base, tipo: "ir_fase", fase: 4 }).accion, { tipo: "ir_fase", fase: 4 });
+  assert.deepEqual(validarAccion({ ...base, tipo: "prioridades", lista: ["costo", "gusto", "costo"] }).accion, { tipo: "prioridades", lista: ["costo", "gusto"] });
+  assert.match(validarAccion({ ...base, tipo: "prioridades", lista: ["costo", "gusto", "afinidad", "duracion"] }).error, /hasta 3/);
+  assert.match(validarAccion({ ...base, tipo: "prioridades", lista: ["fama"] }).error, /prioridades/);
+  assert.deepEqual(validarAccion({ ...base, tipo: "elegir", carrera_id: base.evaluacion_id, rol: "plan_b" }).accion, { tipo: "elegir", carrera_id: base.evaluacion_id, rol: "plan_b" });
+  assert.match(validarAccion({ ...base, tipo: "elegir", carrera_id: base.evaluacion_id, rol: "tercera" }).error, /plan B/);
+  assert.deepEqual(validarAccion({ ...base, tipo: "porque_eleccion", resumen: "  Me   gusta  " }).accion, { tipo: "porque_eleccion", resumen: "Me gusta" });
+  assert.match(validarAccion({ ...base, tipo: "porque_eleccion", resumen: " " }).error, /por qué/);
   assert.deepEqual(validarAccion({ ...base, tipo: "ir_fase", fase: 3 }).accion, { tipo: "ir_fase", fase: 3 });
   assert.deepEqual(validarAccion({ ...base, tipo: "finalista", carrera_id: base.evaluacion_id, valor: true }).accion, { tipo: "finalista", carrera_id: base.evaluacion_id, valor: true });
   assert.match(validarAccion({ ...base, tipo: "finalista", carrera_id: base.evaluacion_id }).error, /balanza/);
