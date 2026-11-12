@@ -2,7 +2,7 @@
 
 Este documento es la fuente de verdad de la guía. Claude Code debe leerlo completo antes de cada historia de la guía. Si algo de aquí choca con las migraciones existentes, **mandan las migraciones**: adapta nombres y tipos, no inventes columnas en tablas que ya existen y avisa en el resumen.
 
-Prototipo de referencia: `docs/prototipo/rumbo-guia-prototipo.html` (v3). **Alcance actual: fases 1, 2 y 3, y el chat escrito con IA.** Las fases 4 (Pon en la balanza) y 5 (Tu plan) y el informe final están por definir; mientras tanto, la guía termina con un cierre provisional después de la fase 3 (sección 12).
+Prototipo de referencia: `docs/prototipo/rumbo-guia-prototipo.html` (v3). **Alcance actual: fases 1 a 4 y el chat escrito con IA.** La fase 5 (Tu plan) y el informe final están por definir; mientras tanto, la guía termina con un cierre provisional después de la fase 4 (sección 12).
 
 ---
 
@@ -39,6 +39,7 @@ Prototipo de referencia: `docs/prototipo/rumbo-guia-prototipo.html` (v3). **Alca
 | `presion` | una presión marcada | — | La IA | No |
 | `reaccion` | una tarjeta de realidad | `entusiasma` · `aceptaria` · `desanimaria` | El botón (valor) + la IA (porqué) | **Sí** |
 | `eje` | uno de los 6 ejes de estilo de vida | ver tabla de ejes | La IA | **Sí** |
+| `eleccion` | su primera opción (fase 4) | — | La IA, la sugerencia o el alumno | No |
 
 Cada nota tiene `resumen` (una frase, máx. 160 caracteres, en segunda persona), `cita` (frase literal del alumno) y `origen` (`ia` = «Lo entendió Rumbo», `participante` = «Lo corregiste»). **Editar** crea una versión nueva con `origen = 'participante'` y desactiva la anterior; el alumno puede cambiar el texto y, si la nota tiene valor, también el valor. Solo cambiar el valor de `reaccion` o `eje` recalcula el ranking.
 
@@ -135,7 +136,40 @@ Sirve para que el alumno mire carreras que no había considerado y elija cuáles
 
 **Balanza (`guia_sesion.finalistas`):** entre **2 y 5** carreras (o todas las candidatas si hay menos de 2). Acción `finalista {carrera_id, valor}`. Si el alumno quita una carrera en la fase 1, sale de la balanza.
 
-**Para terminar (cierre provisional):** las fases 1 y 2 completas, todas las sugeridas completas y la balanza elegida.
+**Para avanzar a la fase 4:** las fases 1 y 2 completas, todas las sugeridas completas y la balanza elegida.
+
+---
+
+## 4c. Fase 4 · Pon en la balanza
+
+Sirve para que el alumno compare sus finalistas lado a lado y elija una primera opción y un plan B. **Rumbo no elige por él:** marca en qué destaca cada una según lo que el alumno priorizó, sin calcular una ganadora.
+
+**Lo que más te importa (`guia_sesion.prioridades`, migración 0006):** hasta 3 criterios, en orden. Acción `prioridades {lista}`.
+
+| Criterio | Nombre en pantalla | Cómo se mide (`guia-balanza.ts`) | Gana |
+|---|---|---|---|
+| `gusto` | Lo que me entusiasmó | reacciones a sus tarjetas: entusiasma +1, desanimaría −1 | mayor |
+| `afinidad` | Lo que dice mi test | puntaje final de su familia en el ranking | mayor |
+| `duracion` | Que dure menos | años (`duracion_anios`) en sus lugares, el menor | menor |
+| `ingresos` | Ganar más al egresar | `ingreso_egresados`, el máximo del rango | mayor |
+| `costo` | Que la pensión sea más baja | `pension_ciclo` en sus lugares, el mínimo | menor |
+| `cercania` | Estudiar cerca de mi familia | horas estimadas al lugar más cercano donde se ofrece (misma ciudad 0, sin carretera = lo más lejos) | menor |
+
+Un criterio solo destaca a una carrera si al menos dos tienen dato y no todas valen lo mismo. Sin dato verificado, la celda dice «Sin dato verificado» y no se compara.
+
+**Lienzo:** pendientes; «Lo que más te importa» (chips numerados); la **tabla** con una columna por finalista y estas filas: su familia en tu ranking, tus reacciones, duración, ingreso de egresados, pensión por ciclo, lo más cerca (con trayecto y frecuencia), admisión (`modalidades_admision`), por qué la pensaste (`motivo_carrera`) y tus porqués. ★ en la celda donde destaca en algo que el alumno priorizó. En cada columna, botones **Primera opción** y **Plan B**. Debajo, «Por qué {primera opción}» para escribirlo o responderlo en el chat.
+
+**Agenda:** `prioridades` → `eleccion` → `plan_b` (solo con 2 o más finalistas) → `porque_eleccion` (nota `eleccion` de la primera opción) → `listo4`. Sin finalistas, solo `prioridades`.
+
+**Acciones:** `elegir {carrera_id, rol: 'primera'|'plan_b'}` (solo finalistas; el plan B no puede ser la primera; subir el plan B a primera deja el plan B libre; cambiar la primera desactiva el porqué de la anterior) y `porque_eleccion {resumen}` (nota `eleccion` con origen «Lo corregiste»). Quitar una finalista en la fase 3 le quita también su rol.
+
+**Nota `eleccion` (migración 0006):** `carrera_id` de la primera opción, sin valor; una activa por carrera. La IA también la registra si el alumno lo cuenta en el chat (solo para su primera opción).
+
+**IA en la fase 4:** la entrada del turno trae `balanza` (prioridades, primera opción, plan B y, por finalista, sus datos con fuente o «Sin dato verificado», lo más cerca, reacciones, motivo, porqués y en qué destaca). Los hechos permitidos son los de las finalistas. Rumbo ayuda a ver lo que gana y lo que deja con cada una; nunca dice cuál elegir.
+
+**Datos que usa (hechos de `data/hechos.csv`, ver `data/plantillas/README.md`):** `duracion_anios`, `pension_ciclo` y `modalidades_admision` por **oferta** (carrera en una universidad) e `ingreso_egresados` por **carrera**. Hoy solo hay `duracion_anios` (108) y `modalidades_admision` (17); `pension_ciclo` e `ingreso_egresados` están vacíos, así que esas filas dirán «Sin dato verificado» hasta que el equipo los cargue.
+
+**Para terminar (cierre provisional):** las fases 1 a 3 completas y los pendientes de la fase 4.
 
 ---
 
@@ -144,7 +178,7 @@ Sirve para que el alumno mire carreras que no había considerado y elija cuáles
 - **≥1280 px:** izquierda «Lo que sé de ti» (300 px), centro con barra de pasos sticky y lienzo, derecha chat (380 px).
 - **900–1279 px:** centro + chat; la izquierda como panel deslizable.
 - **<900 px (probar a 360):** pestañas abajo Chat · Fase · Sobre ti.
-- **Barra de pasos:** mientras las fases 4 y 5 no estén definidas, muestra **1 Punto de partida · 2 Conoce la realidad · 3 Abre y elige · Cierre**. El prototipo las muestra como «por definir» solo como referencia.
+- **Barra de pasos:** mientras la fase 5 no esté definida, muestra **1 Punto de partida · 2 Conoce la realidad · 3 Abre y elige · 4 Pon en la balanza · Cierre**. El prototipo las muestra como «por definir» solo como referencia.
 
 **«Lo que sé de ti», en orden:** Tu ranking (top 4 con delta) · Tu test · **Dónde vives y estudiarías** (residencia y cada lugar con horas y nota `lugar`) · Lo que te importa (x/6) · Lo que te presiona · Por qué estas carreras · Tus reacciones.
 
@@ -253,7 +287,9 @@ guia_sesion
   foco_actual null (carrera_id),
   llamadas_ia int default 0, iniciada_at, terminada_at null,
   sugeridas jsonb null,                       -- migración 0005: [{carrera_id, razon, origen}], máx. 3
-  finalistas jsonb default '[]'               -- migración 0005: [carrera_id], máx. 5
+  finalistas jsonb default '[]',              -- migración 0005: [carrera_id], máx. 5
+  prioridades text[] default '{}',            -- migración 0006: criterios, máx. 3, en orden
+  eleccion → carrera null, plan_b → carrera null   -- migración 0006: distintas
 
 mensaje_guia
   id, evaluacion_id, fase smallint, rol check in ('ia','participante','sistema'),
@@ -417,7 +453,7 @@ Todas verifican el participante de la sesión, usan `errorSiNoEnCurso` (409), va
 | `GET /api/guia/estado` | Crea `guia_sesion` si no existe y devuelve fase, perfil, ranking, residencia, lugares con trayecto y frecuencia, notas activas, carreras, presiones, focos con progreso, lienzo, pendientes, siguiente pendiente, mensajes y sugerencias |
 | `GET /api/guia/geo` | Departamentos y provincias para los selects |
 | `GET /api/guia/carreras?q=` | Buscador nacional (normaliza minúsculas y tildes; máx. 8; con la oferta en los lugares del alumno) |
-| `POST /api/guia/accion` `{tipo, …}` | `residencia {provincia}`, `agregar_lugar {departamento}` (máx. 3), `quitar_lugar`, `lugares_no_sabe`, `agregar_carrera {carrera_id}` (máx. 4), `quitar_carrera`, `no_sabe_carreras`, `presiones {lista}`, `cambiar_foco`, `reaccion {tarjeta_id, valor}`, `editar_nota {nota_id, resumen?, valor?}`, `sugerencia {id, para}`, `ir_fase {fase}` (1 a 3), `finalista {carrera_id, valor}`, `texto {texto}` (turno con IA, máx. 600 caracteres) y `terminar` |
+| `POST /api/guia/accion` `{tipo, …}` | `residencia {provincia}`, `agregar_lugar {departamento}` (máx. 3), `quitar_lugar`, `lugares_no_sabe`, `agregar_carrera {carrera_id}` (máx. 4), `quitar_carrera`, `no_sabe_carreras`, `presiones {lista}`, `cambiar_foco`, `reaccion {tarjeta_id, valor}`, `editar_nota {nota_id, resumen?, valor?}`, `sugerencia {id, para}`, `ir_fase {fase}` (1 a 4), `finalista {carrera_id, valor}`, `prioridades {lista}`, `elegir {carrera_id, rol}`, `porque_eleccion {resumen}`, `texto {texto}` (turno con IA, máx. 600 caracteres) y `terminar` |
 
 - El turno con IA va por la misma ruta (acción `texto`), no por `/api/guia/turno`: así comparte la cola del cliente, los eventos de ranking y la pregunta del siguiente pendiente.
 - Cada acción deja un `mensaje_guia` de rol `sistema` con el texto del evento.
@@ -427,9 +463,9 @@ Todas verifican el participante de la sesión, usan `errorSiNoEnCurso` (409), va
 
 ---
 
-## 12. Cierre provisional (mientras no existan las fases 4 y 5)
+## 12. Cierre provisional (mientras no exista la fase 5)
 
-Al completar la fase 3, el botón **«Terminar la guía»** muestra un resumen y luego lleva a la encuesta. Al texto de cada caso se le agrega «Para comparar elegiste {finalistas}.»:
+Al completar la fase 4, el botón **«Terminar la guía»** muestra un resumen y luego lleva a la encuesta. Al texto de cada caso se le agrega «Pusiste en la balanza {finalistas}; tu primera opción es {primera} y tu plan B, {plan B}.»:
 - **Preuniversitario:** «Empezaste con {carreras en mente}. Tu test apuntaba a {familia 1 del test}. Después de conocer la realidad, tus familias más afines son {top 3 final}.»
 - **Universitario, su carrera actual está en el top 3 final:** «Tu carrera, {carrera}, está entre tus familias más afines: lo que te gusta hacer encaja con lo que estudias.»
 - **Universitario, no está:** «Tu carrera no salió entre tus primeras familias. Esto es solo una evaluación de intereses, no un juicio sobre tu carrera ni sobre cómo te irá. Si te dio curiosidad, puedes investigar más por tu cuenta. Te dejamos tus resultados.»
@@ -475,7 +511,13 @@ T001,sal,Medicina Humana,duro,Un año lejos de casa,"Al titularte haces el SERUM
 
 ## 14. Fuera de alcance por ahora
 
-- **Fase 4 · Pon en la balanza** (comparar lado a lado las finalistas) y **fase 5 · Tu plan** (universidades, admisión, financiamiento y plan B): por definir. Hoy faltan los datos que necesitan: no hay hechos vigentes de `pension_ciclo` ni de `ingreso_egresados`, y `programa_financiamiento` está vacía.
+- **Fase 5 · Tu plan** (universidades de su primera opción y su plan B, admisión, financiamiento y próximos pasos): por definir. Necesita datos que hoy no hay: `programa_financiamiento` está vacía y faltan los requisitos de cada programa (ver la propuesta de abajo).
+- **Propuesta para el financiamiento (fase 5).** Fuentes: las bases oficiales de cada convocatoria de PRONABEC (becas y créditos del Estado) y las páginas de becas de cada universidad; se revisan cada año, porque requisitos, fechas y universidades elegibles cambian. Estructura, con lo que ya existe en la migración 0003:
+  - `programa_financiamiento`: un programa por fila (clave, nombre, entidad, tipo `beca`/`credito`/`beca_institucional`, universidad si es institucional, URL oficial).
+  - Requisitos y beneficios como **hechos** del programa (`hecho.programa_id`, con fuente, URL y `vence_el`), con atributos nuevos: `requisito_grupo` (pre, uni), `requisito_edad_max`, `requisito_colegio` (público…), `requisito_condicion` (socioeconómica, texto), `requisito_rendimiento` (texto), `cobertura` (texto), `fechas_convocatoria` (rango de fechas).
+  - Una tabla nueva de **elegibilidad** (programa × institución y, si aplica, carrera) para saber si su primera opción entra.
+  - La guía solo diría «podrías revisar este programa» con lo que ya sabe (grupo, edad, tipo de colegio del registro); nunca «calificas»: eso lo decide la convocatoria. Las condiciones socioeconómicas no se preguntan; se muestran como requisito para que el alumno lo verifique.
+  - Carga con el mismo flujo de `scripts/cargar-hechos.mjs` (un CSV de programas y los requisitos en `data/hechos.csv`).
 - **Informe final** que la IA escribe con todo lo que el alumno llenó: por definir.
 - En el turno con IA, `carreras_mencionadas`, `lugares_mencionados` («¿Añadir X?») y las `sugerencias` escritas por la IA: por ahora no se piden; el chat sigue con las sugerencias fijas de cada pendiente.
 - Testimonios, bots recolectores y cola de revisión de hechos en el panel (las tablas quedan listas).

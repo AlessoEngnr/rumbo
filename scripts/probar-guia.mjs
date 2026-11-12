@@ -1,4 +1,4 @@
-// Recorrido completo de las fases 1, 2 y 3 de la guía (HU10 + HU11) contra el servidor local y los
+// Recorrido completo de las fases 1 a 4 de la guía (HU10 + HU11) contra el servidor local y los
 // datos de prueba PRUEBA- (scripts/sembrar-guia-prueba.mjs). Registra un participante por
 // la API, responde el test, recorre la guía con todas las acciones y, al final, borra el
 // participante (su evaluación, sesión, mensajes y notas caen en cascada) y las tarjetas
@@ -9,7 +9,7 @@
 //   node --env-file=.env.local scripts/probar-guia.mjs [http://localhost:3000] [--ver-chat]
 //   node --env-file=.env.local scripts/borrar-guia-prueba.mjs
 //
-// Requiere la migración 0005. Con GEMINI_API_KEY en el servidor, el paso del chat escrito y las
+// Requiere las migraciones 0005 y 0006. Con GEMINI_API_KEY en el servidor, el paso del chat escrito y las
 // sugerencias de la fase 3 usan la IA (gasta unas pocas llamadas); sin ella, los textos de respaldo.
 
 import assert from "node:assert/strict";
@@ -344,17 +344,54 @@ try {
   assert.equal(e.lienzo.fase3.balanza.elegidas, 2);
   assert.equal(e.siguiente.objetivo.tipo, "listo3");
   paso("balanza: 2 finalistas; repetida o ajena 400");
+  assert.equal(e.cierre, null, "el cierre llega al completar la fase 4");
+  await accion("terminar", {}, 400);
+
+  // ---------- Fase 4 · Pon en la balanza ----------
+  e = await sug(e, "balanza");
+  assert.equal(e.fase, 4);
+  const f4 = e.lienzo.fase4;
+  assert.equal(f4.filas.length, 2);
+  assert.deepEqual(f4.filas.map((f) => f.carrera.id), [cands[0].id, cands[1].id]);
+  for (const f of f4.filas) assert.ok("duracion" in f.datos && "pension" in f.datos, "cada finalista trae sus datos (o null)");
+  assert.equal(e.siguiente.objetivo.tipo, "prioridades");
+  await accion("prioridades", { lista: ["costo", "gusto", "afinidad", "duracion"] }, 400);
+  e = await accion("prioridades", { lista: ["gusto", "cercania"] });
+  assert.deepEqual(e.lienzo.fase4.prioridades, ["gusto", "cercania"]);
+  assert.equal(e.siguiente.objetivo.tipo, "eleccion");
+  paso("fase 4: comparativa de las finalistas; hasta 3 prioridades");
+
+  await accion("elegir", { carrera_id: "00000000-0000-4000-8000-000000000000", rol: "primera" }, 400);
+  e = await accion("elegir", { carrera_id: cands[0].id, rol: "primera" });
+  await accion("elegir", { carrera_id: cands[0].id, rol: "plan_b" }, 400);
+  e = await accion("elegir", { carrera_id: cands[1].id, rol: "plan_b" });
+  assert.equal(e.lienzo.fase4.eleccion, cands[0].id);
+  assert.equal(e.lienzo.fase4.plan_b, cands[1].id);
+  // Subir el plan B a primera opción deja el plan B libre.
+  e = await accion("elegir", { carrera_id: cands[1].id, rol: "primera" });
+  assert.equal(e.lienzo.fase4.plan_b, null);
+  e = await accion("elegir", { carrera_id: cands[0].id, rol: "plan_b" });
+  assert.equal(e.siguiente.objetivo.tipo, "porque_eleccion");
+  paso("primera opción y plan B; no pueden ser la misma; subir el plan B lo libera");
+
+  e = await sug(e, "eleccion_1");
+  assert.ok(e.lienzo.fase4.nota_eleccion?.resumen);
+  e = await accion("porque_eleccion", { resumen: "Es la que más me entusiasmó y está cerca de casa" });
+  assert.equal(e.lienzo.fase4.nota_eleccion.origen, "participante");
+  assert.equal(e.siguiente.objetivo.tipo, "listo4");
+  paso("por qué la primera opción: con la sugerencia y escrito por el alumno");
 
   const top1Test = e.lienzo.fase1.familias[0].nombre;
   const top3 = e.ranking.slice(0, 3).map((f) => f.nombre);
   assert.ok(
     e.cierre.texto.startsWith(
-      `Empezaste con Derecho e Ingeniería Civil. Tu test apuntaba a ${top1Test}. Después de conocer la realidad, tus familias más afines son ${top3[0]}, ${top3[1]} y ${top3[2]}. Para comparar elegiste `,
+      `Empezaste con Derecho e Ingeniería Civil. Tu test apuntaba a ${top1Test}. Después de conocer la realidad, tus familias más afines son ${top3[0]}, ${top3[1]} y ${top3[2]}. Pusiste en la balanza `,
     ),
     e.cierre.texto,
   );
+  assert.ok(e.cierre.texto.includes(`tu primera opción es ${cands[1].nombre} y tu plan B, ${cands[0].nombre}.`), e.cierre.texto);
   assert.ok(e.ranking.every((f) => f.ajuste >= -15 && f.ajuste <= 10), "ajuste acotado a [−15, +10]");
-  paso("fase 3 completa; cierre provisional del preuniversitario con su balanza");
+  paso("fase 4 completa; cierre provisional con la primera opción y el plan B");
 
   e = await sug(e, "terminar");
   assert.equal(e.terminada, true);
