@@ -9,6 +9,7 @@ import {
   focosFase3,
   focoVigente,
   pendientesFase3,
+  pendientesFase4,
   focosFase2,
   lugaresDeBusqueda,
   pendientesFase1,
@@ -73,6 +74,9 @@ function estado(cambios = {}) {
     perfiles: PERFILES,
     sugeridas: [],
     finalistas: [],
+    prioridades: [],
+    eleccion: null,
+    plan_b: null,
     ...cambios,
   };
 }
@@ -376,4 +380,38 @@ test("fase 3: candidatas, finalistas vigentes y mínimo", () => {
   // Con una sola candidata basta con elegirla.
   const una = estado({ fase: 3, no_sabe_carreras: true, finalistas: [MED] });
   assert.deepEqual(pendientesFase3(una), [{ tipo: "finalistas", ok: true }]);
+});
+
+// ---------------------------------------------------------------------
+// Fase 4 · Pon en la balanza
+// ---------------------------------------------------------------------
+const fase4 = (cambios = {}) => fase3({ fase: 4, finalistas: [DER, ARQ], ...cambios });
+const eleccion = (c) => nota("eleccion", { carrera_id: c });
+
+test("fase 4: prioridades → primera opción → plan B → por qué → listo4", () => {
+  let e = fase4();
+  assert.deepEqual(siguientePendiente(e), { tipo: "prioridades" });
+  e = fase4({ prioridades: ["gusto"] });
+  assert.deepEqual(siguientePendiente(e), { tipo: "eleccion" });
+  e = fase4({ prioridades: ["gusto"], eleccion: DER });
+  assert.deepEqual(siguientePendiente(e), { tipo: "plan_b" });
+  e = fase4({ prioridades: ["gusto"], eleccion: DER, plan_b: ARQ });
+  assert.deepEqual(siguientePendiente(e), { tipo: "porque_eleccion", carrera_id: DER });
+  assert.equal(puedeAvanzar(4, e).ok, false);
+  e = { ...e, notas: [...e.notas, eleccion(DER)] };
+  assert.deepEqual(siguientePendiente(e), { tipo: "listo4" });
+  // La fase 4 está completa, pero las sugeridas de la fase 3 no: puedeAvanzar(4) también las exige.
+  const faltan = puedeAvanzar(4, e).faltan.map((f) => f.tipo);
+  assert.ok(faltan.includes("reaccion") && !faltan.includes("eleccion") && !faltan.includes("plan_b"));
+});
+
+test("fase 4: una elección que ya no es finalista no cuenta; el plan B no puede ser la misma", () => {
+  const e = fase4({ prioridades: ["costo"], eleccion: MED, plan_b: DER });
+  assert.deepEqual(siguientePendiente(e), { tipo: "eleccion" });
+  const igual = fase4({ prioridades: ["costo"], eleccion: DER, plan_b: DER });
+  assert.deepEqual(siguientePendiente(igual), { tipo: "plan_b" });
+  // Con una sola finalista no hay plan B; sin finalistas, solo las prioridades.
+  const una = fase4({ finalistas: [DER], prioridades: ["costo"], eleccion: DER, notas: [...NOTAS_FASE2, eleccion(DER)] });
+  assert.deepEqual(pendientesFase4(una).map((p) => p.tipo), ["prioridades", "eleccion", "porque_eleccion"]);
+  assert.deepEqual(pendientesFase4(fase4({ finalistas: [] })).map((p) => p.tipo), ["prioridades"]);
 });

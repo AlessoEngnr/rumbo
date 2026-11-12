@@ -73,6 +73,10 @@ export type EstadoAgenda = {
   sugeridas: string[];
   /** Fase 3: carreras que el alumno puso en la balanza (guia_sesion.finalistas). */
   finalistas: string[];
+  /** Fase 4: lo que más le importa al comparar, y su primera opción y plan B. */
+  prioridades: string[];
+  eleccion: string | null;
+  plan_b: string | null;
 };
 
 // ---------------------------------------------------------------------
@@ -94,7 +98,13 @@ export type PendienteFoco =
 
 export type PendienteFinalistas = { tipo: "finalistas"; ok: boolean };
 
-export type Pendiente = PendienteFase1 | PendienteFoco | PendienteFinalistas;
+export type PendienteFase4 =
+  | { tipo: "prioridades"; ok: boolean }
+  | { tipo: "eleccion"; ok: boolean }
+  | { tipo: "plan_b"; ok: boolean }
+  | { tipo: "porque_eleccion"; carrera_id: string; ok: boolean };
+
+export type Pendiente = PendienteFase1 | PendienteFoco | PendienteFinalistas | PendienteFase4;
 
 type SinOk<T> = T extends unknown ? Omit<T, "ok"> : never;
 export type Objetivo =
@@ -102,7 +112,8 @@ export type Objetivo =
   | { tipo: "listo1" }
   | { tipo: "otro_foco"; carrera_id: string }
   | { tipo: "listo2" }
-  | { tipo: "listo3" };
+  | { tipo: "listo3" }
+  | { tipo: "listo4" };
 
 const sinOk = <T extends { ok: boolean }>({ ok, ...resto }: T) => {
   void ok;
@@ -192,8 +203,8 @@ export function focosFase3(e: EstadoAgenda): string[] {
 /** Focos de las fases 2 y 3, en ese orden (el reparto de ejes y las tarjetas usan todos). */
 export const todosLosFocos = (e: EstadoAgenda) => [...focosFase2(e), ...focosFase3(e)];
 
-/** Focos de la fase en pantalla: en la 3, los sugeridos; si no, los de la 2. */
-export const focosDeFase = (e: EstadoAgenda) => (e.fase >= 3 ? focosFase3(e) : focosFase2(e));
+/** Focos de la fase en pantalla: en la 2, los suyos; en la 3, los sugeridos; en la 1 y la 4, ninguno de pestaña. */
+export const focosDeFase = (e: EstadoAgenda) => (e.fase >= 4 ? [] : e.fase === 3 ? focosFase3(e) : focosFase2(e));
 
 /** Lo que se puede poner en la balanza: las carreras que revisó en la fase 2 y las sugeridas. */
 export const candidatasFinalistas = (e: EstadoAgenda) => todosLosFocos(e);
@@ -211,6 +222,34 @@ export const minFinalistas = (e: EstadoAgenda) => Math.min(MIN_FINALISTAS, candi
 export function pendientesFase3(e: EstadoAgenda): (PendienteFoco | PendienteFinalistas)[] {
   const p: (PendienteFoco | PendienteFinalistas)[] = focosFase3(e).flatMap((c) => pendientesFoco(c, e));
   p.push({ tipo: "finalistas", ok: finalistasVigentes(e).length >= minFinalistas(e) });
+  return p;
+}
+
+// ---------------------------------------------------------------------
+// Fase 4 · Pon en la balanza
+// ---------------------------------------------------------------------
+
+/** Primera opción vigente (una finalista) o null. */
+export const eleccionVigente = (e: EstadoAgenda) => (e.eleccion && finalistasVigentes(e).includes(e.eleccion) ? e.eleccion : null);
+
+/** Plan B vigente (otra finalista) o null. */
+export const planBVigente = (e: EstadoAgenda) =>
+  e.plan_b && e.plan_b !== eleccionVigente(e) && finalistasVigentes(e).includes(e.plan_b) ? e.plan_b : null;
+
+/**
+ * Pendientes de la fase 4: qué le importa (al menos un criterio), su primera opción, su plan B
+ * (si tiene 2 o más finalistas) y por qué eligió la primera. Sin finalistas, solo las prioridades.
+ */
+export function pendientesFase4(e: EstadoAgenda): PendienteFase4[] {
+  const p: PendienteFase4[] = [{ tipo: "prioridades", ok: e.prioridades.length > 0 }];
+  const finalistas = finalistasVigentes(e);
+  if (!finalistas.length) return p;
+  const eleccion = eleccionVigente(e);
+  p.push({ tipo: "eleccion", ok: !!eleccion });
+  if (finalistas.length >= 2) p.push({ tipo: "plan_b", ok: !!planBVigente(e) });
+  if (eleccion) {
+    p.push({ tipo: "porque_eleccion", carrera_id: eleccion, ok: tieneNota(e, "eleccion", (n) => n.carrera_id === eleccion) });
+  }
   return p;
 }
 
@@ -305,6 +344,10 @@ export function siguientePendiente(e: EstadoAgenda): Objetivo {
     const p = pendientesFase1(e).find((x) => !x.ok);
     return p ? sinOk(p) : { tipo: "listo1" };
   }
+  if (e.fase >= 4) {
+    const p = pendientesFase4(e).find((x) => !x.ok);
+    return p ? sinOk(p) : { tipo: "listo4" };
+  }
   const foco = focoVigente(e);
   if (foco) {
     const p = pendientesFoco(foco, e).find((x) => !x.ok);
@@ -321,14 +364,16 @@ export type Avance = { ok: boolean; faltan: SinOk<Pendiente>[] };
 /**
  * ¿Se puede salir de la fase? 1 → pasar a la 2: todos los pendientes de la fase 1.
  * 2 → pasar a la 3: además, los de los focos de la fase 2.
- * 3 → cierre provisional: además, los de las sugeridas y las finalistas. Si el alumno
- * volvió a una fase anterior y cambió algo, también cuenta.
+ * 3 → pasar a la 4: además, los de las sugeridas y las finalistas.
+ * 4 → cierre provisional: además, prioridades, primera opción, plan B y su porqué.
+ * Si el alumno volvió a una fase anterior y cambió algo, también cuenta.
  */
-export function puedeAvanzar(fase: 1 | 2 | 3, e: EstadoAgenda): Avance {
+export function puedeAvanzar(fase: 1 | 2 | 3 | 4, e: EstadoAgenda): Avance {
   const faltan: SinOk<Pendiente>[] = pendientesFase1(e).filter((x) => !x.ok).map(sinOk);
   if (fase >= 2) {
     for (const c of focosFase2(e)) faltan.push(...pendientesFoco(c, e).filter((x) => !x.ok).map(sinOk));
   }
   if (fase >= 3) faltan.push(...pendientesFase3(e).filter((x) => !x.ok).map(sinOk));
+  if (fase >= 4) faltan.push(...pendientesFase4(e).filter((x) => !x.ok).map(sinOk));
   return { ok: faltan.length === 0, faltan };
 }

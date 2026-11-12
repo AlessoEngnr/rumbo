@@ -9,7 +9,8 @@
 // en guia-servidor.ts.
 import { frecuenciaVisitas, horasTexto, type Trayecto } from "./guia-lugares.ts";
 import type { Objetivo } from "./guia-agenda.ts";
-import type { Eje, PresionConNota, ValorLugar, ValorReaccion } from "./guia-tipos.ts";
+import { CRITERIOS, type Eje, type PresionConNota, type ValorLugar, type ValorReaccion } from "./guia-tipos.ts";
+import { DETALLE_CRITERIO, NOMBRE_CRITERIO } from "./guia-balanza.ts";
 
 // ---------------------------------------------------------------------
 // Etiquetas (las mismas del prototipo)
@@ -101,7 +102,7 @@ export type ContextoTextos = {
 // ---------------------------------------------------------------------
 // Sugerencias
 // ---------------------------------------------------------------------
-export type AccionSugerencia = "lugares_no_sabe" | "no_sabe_carreras" | "ir_fase_2" | "ir_fase_3" | "cambiar_foco" | "terminar";
+export type AccionSugerencia = "lugares_no_sabe" | "no_sabe_carreras" | "ir_fase_2" | "ir_fase_3" | "ir_fase_4" | "cambiar_foco" | "terminar";
 
 /** Qué pasa al elegir la sugerencia. */
 export type EfectoSugerencia =
@@ -135,6 +136,10 @@ export const RESPUESTAS = {
   cambiarDespues: "Sí. Puedes añadir o quitar carreras cuando quieras; no es un compromiso.",
   cuantasFinalistas:
     "Entre 2 y 5. Elige las que de verdad quieras comparar: pueden ser las que ya tenías en mente o las que te sugerí. Puedes cambiarlas cuando quieras.",
+  criterios: CRITERIOS.map((c) => `«${NOMBRE_CRITERIO[c]}»: miro ${DETALLE_CRITERIO[c].mide}.`).join(" "),
+  noSeguro:
+    "Está bien no estar seguro. Elige la que hoy te parezca mejor: puedes cambiarla cuando quieras. Lo importante es que sepas por qué.",
+  planB: "Por si no ingresas a la primera o cambias de idea: tener otra carrera pensada te da tranquilidad para postular.",
   sinDato: "No tengo un dato verificado sobre eso.",
 } as const;
 
@@ -275,7 +280,17 @@ export function preguntaDe(o: Objetivo, c: ContextoTextos): string {
     case "finalistas":
       return "¿Cuáles quieres poner en la balanza? Elige entre 2 y 5 de las carreras que viste, en «Tu balanza». En la siguiente fase las compararemos.";
     case "listo3":
-      return "Listo: ya elegiste qué carreras comparar. Por ahora, aquí termina la guía: cuando quieras, termínala para ver tu resumen y pasar a la encuesta.";
+      return "Listo: ya elegiste qué carreras comparar. Ahora pongámoslas en la balanza, lado a lado.";
+    case "prioridades":
+      return "Antes de comparar: ¿qué es lo que más te importa al elegir? Marca hasta 3 en «Lo que más te importa», en orden.";
+    case "eleccion":
+      return "Mira la comparación. Si hoy tuvieras que elegir, ¿cuál sería tu primera opción? Márcala en la balanza; no es definitivo.";
+    case "plan_b":
+      return "¿Y cuál sería tu plan B, si la primera no se da?";
+    case "porque_eleccion":
+      return `¿Por qué ${nombreCarrera(c, o.carrera_id)} como primera opción?`;
+    case "listo4":
+      return "Ya tienes tu primera opción y tu plan B. Por ahora, aquí termina la guía: cuando quieras, termínala para ver tu resumen y pasar a la encuesta.";
   }
 }
 
@@ -353,6 +368,22 @@ export function sugerenciasDe(o: Objetivo, c: ContextoTextos): Sugerencia[] {
       case "finalistas":
         return [pregunta("cuantas", "¿Cuántas puedo elegir?", RESPUESTAS.cuantasFinalistas)];
       case "listo3":
+        return [accion("balanza", "Ponerlas en la balanza", "ir_fase_4")];
+      case "prioridades":
+        return [pregunta("criterios", "¿Qué significa cada opción?", RESPUESTAS.criterios)];
+      case "eleccion":
+        return [pregunta("no_seguro", "¿Y si no estoy seguro?", RESPUESTAS.noSeguro)];
+      case "plan_b":
+        return [pregunta("para_que_b", "¿Para qué sirve un plan B?", RESPUESTAS.planB)];
+      case "porque_eleccion": {
+        const carrera = nombreCarrera(c, o.carrera_id);
+        return [
+          nota("eleccion_1", "Es la que más me entusiasmó", `${carrera} es la que más te entusiasmó`.slice(0, 160)),
+          nota("eleccion_2", "Es la que mejor encaja con lo que me importa", `${carrera} es la que mejor encaja con lo que te importa`.slice(0, 160)),
+          noDecir(),
+        ];
+      }
+      case "listo4":
         return [accion("terminar", "Terminar la guía", "terminar")];
     }
   })();
@@ -391,6 +422,16 @@ export function etiquetaPendiente(o: Objetivo, c: ContextoTextos): string {
     case "finalistas":
       return "Tu balanza";
     case "listo3":
+      return "Listo para la balanza";
+    case "prioridades":
+      return "Lo que más te importa";
+    case "eleccion":
+      return "Tu primera opción";
+    case "plan_b":
+      return "Tu plan B";
+    case "porque_eleccion":
+      return `Por qué ${nombreCarrera(c, o.carrera_id)}`;
+    case "listo4":
       return "Listo para terminar";
   }
 }

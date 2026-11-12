@@ -76,7 +76,7 @@ export function buscarCarreras(catalogo: CarreraCatalogoGuia[], q: string, lugar
 // ---------------------------------------------------------------------
 export type NotaVista = {
   id: string;
-  tipo: "lugar" | "motivo_carrera" | "presion" | "reaccion" | "eje";
+  tipo: "lugar" | "motivo_carrera" | "presion" | "reaccion" | "eje" | "eleccion";
   departamento: string | null;
   carrera_id: string | null;
   tarjeta_id: string | null;

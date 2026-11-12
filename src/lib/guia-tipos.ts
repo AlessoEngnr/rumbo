@@ -5,7 +5,12 @@
 // ---------------------------------------------------------------------
 // Valores permitidos (los mismos que los checks de la migración)
 // ---------------------------------------------------------------------
-export const TIPOS_NOTA = ["lugar", "motivo_carrera", "presion", "reaccion", "eje"] as const;
+export const TIPOS_NOTA = ["lugar", "motivo_carrera", "presion", "reaccion", "eje", "eleccion"] as const;
+
+/** Fase 4: lo que el alumno puede priorizar al comparar (el mismo check de la migración 0006). */
+export const CRITERIOS = ["gusto", "afinidad", "duracion", "ingresos", "costo", "cercania"] as const;
+export type Criterio = (typeof CRITERIOS)[number];
+export const MAX_PRIORIDADES = 3;
 export type TipoNota = (typeof TIPOS_NOTA)[number];
 
 export const VALORES_LUGAR = ["me_animo", "lo_pensaria", "no_me_iria"] as const;
@@ -196,6 +201,11 @@ export type FilaGuiaSesion = {
   sugeridas: CarreraSugerida[] | null;
   /** Fase 3: carreras en la balanza, máx. 5. */
   finalistas: string[];
+  /** Fase 4 (migración 0006): lo que más le importa al comparar, en orden. */
+  prioridades: Criterio[];
+  /** Fase 4: primera opción y plan B (dos finalistas distintas). */
+  eleccion: string | null;
+  plan_b: string | null;
 };
 
 /** Una carrera sugerida en la fase 3 con su razón (de la IA o de la regla del servidor). */
@@ -241,6 +251,7 @@ export type FilaNotaAlumno = BaseNota &
         valor: ValorReaccion;
       })
     | (Omit<SinObjeto, "eje"> & { tipo: "eje"; eje: Eje; valor: ValorEje })
+    | (Omit<SinObjeto, "carrera_id"> & { tipo: "eleccion"; carrera_id: string; valor: null })
   );
 
 // ---------------------------------------------------------------------
