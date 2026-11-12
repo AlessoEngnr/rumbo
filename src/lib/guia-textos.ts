@@ -101,7 +101,7 @@ export type ContextoTextos = {
 // ---------------------------------------------------------------------
 // Sugerencias
 // ---------------------------------------------------------------------
-export type AccionSugerencia = "lugares_no_sabe" | "no_sabe_carreras" | "ir_fase_2" | "cambiar_foco" | "terminar";
+export type AccionSugerencia = "lugares_no_sabe" | "no_sabe_carreras" | "ir_fase_2" | "ir_fase_3" | "cambiar_foco" | "terminar";
 
 /** Qué pasa al elegir la sugerencia. */
 export type EfectoSugerencia =
@@ -133,6 +133,8 @@ export const RESPUESTAS = {
   tiempoViaje:
     "Es un estimado por carretera entre la capital de tu provincia y la capital del departamento, sin contar paradas. El viaje real en bus puede tardar más. Lo calculamos con datos de © colaboradores de OpenStreetMap.",
   cambiarDespues: "Sí. Puedes añadir o quitar carreras cuando quieras; no es un compromiso.",
+  cuantasFinalistas:
+    "Entre 2 y 5. Elige las que de verdad quieras comparar: pueden ser las que ya tenías en mente o las que te sugerí. Puedes cambiarlas cuando quieras.",
   sinDato: "No tengo un dato verificado sobre eso.",
 } as const;
 
@@ -269,7 +271,11 @@ export function preguntaDe(o: Objetivo, c: ContextoTextos): string {
     case "otro_foco":
       return `Listo con esta. Sigamos con ${nombreCarrera(c, o.carrera_id)}.`;
     case "listo2":
-      return "Ya viste la realidad de todas tus carreras. Por ahora, aquí termina la guía: cuando quieras, termínala para ver tu resumen y pasar a la encuesta.";
+      return "Ya viste la realidad de todas tus carreras. Ahora te voy a mostrar otras que quizá no habías considerado.";
+    case "finalistas":
+      return "¿Cuáles quieres poner en la balanza? Elige entre 2 y 5 de las carreras que viste, en «Tu balanza». En la siguiente fase las compararemos.";
+    case "listo3":
+      return "Listo: ya elegiste qué carreras comparar. Por ahora, aquí termina la guía: cuando quieras, termínala para ver tu resumen y pasar a la encuesta.";
   }
 }
 
@@ -343,6 +349,10 @@ export function sugerenciasDe(o: Objetivo, c: ContextoTextos): Sugerencia[] {
       case "otro_foco":
         return [accion("vamos", "Vamos", "cambiar_foco")];
       case "listo2":
+        return [accion("ver_otras", "Ver otras carreras", "ir_fase_3")];
+      case "finalistas":
+        return [pregunta("cuantas", "¿Cuántas puedo elegir?", RESPUESTAS.cuantasFinalistas)];
+      case "listo3":
         return [accion("terminar", "Terminar la guía", "terminar")];
     }
   })();
@@ -377,6 +387,10 @@ export function etiquetaPendiente(o: Objetivo, c: ContextoTextos): string {
     case "listo1":
       return "Listo para conocer la realidad";
     case "listo2":
+      return "Listo para ver otras carreras";
+    case "finalistas":
+      return "Tu balanza";
+    case "listo3":
       return "Listo para terminar";
   }
 }

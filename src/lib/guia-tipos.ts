@@ -192,7 +192,14 @@ export type FilaGuiaSesion = {
   llamadas_ia: number;
   iniciada_at: string;
   terminada_at: string | null;
+  /** Fase 3 (migración 0005): null = aún no se calculan; [] = no hubo ninguna viable. */
+  sugeridas: CarreraSugerida[] | null;
+  /** Fase 3: carreras en la balanza, máx. 5. */
+  finalistas: string[];
 };
+
+/** Una carrera sugerida en la fase 3 con su razón (de la IA o de la regla del servidor). */
+export type CarreraSugerida = { carrera_id: string; razon: string; origen: "ia" | "regla" };
 
 export type FilaMensajeGuia = {
   id: string;

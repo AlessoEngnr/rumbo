@@ -420,6 +420,9 @@ const normalizarSesion = (s: FilaGuiaSesion): FilaGuiaSesion => ({
   lugares_estudio: (s.lugares_estudio ?? []).map((x) => x.trim()),
   carreras_en_mente: Array.isArray(s.carreras_en_mente) ? s.carreras_en_mente : [],
   presiones: s.presiones ?? [],
+  // Antes de la migración 0005 la fila no trae estas columnas.
+  sugeridas: Array.isArray(s.sugeridas) ? s.sugeridas : null,
+  finalistas: Array.isArray(s.finalistas) ? s.finalistas : [],
 });
 
 /** guia_sesion recién creada (los valores por defecto de la tabla). */
@@ -437,6 +440,8 @@ const sesionNueva = (id: string): FilaGuiaSesion => ({
   llamadas_ia: 0,
   iniciada_at: new Date().toISOString(),
   terminada_at: null,
+  sugeridas: null,
+  finalistas: [],
 });
 
 // ---------------------------------------------------------------------
@@ -540,6 +545,8 @@ function derivar(base: Base, sesion: FilaGuiaSesion, notas: FilaNota[], nueva: b
     carrerasTop1EnLugares,
     tarjetas: [],
     perfiles: base.perfiles,
+    sugeridas: (sesion.sugeridas ?? []).map((s) => s.carrera_id),
+    finalistas: sesion.finalistas,
   };
 
   // Tarjetas de los focos (propias y de sus familias) y las ya reaccionadas.

@@ -2,7 +2,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  candidatasFinalistas,
   ejeDelFoco,
+  ejesDeFocos,
+  finalistasVigentes,
+  focosFase3,
+  focoVigente,
+  pendientesFase3,
   focosFase2,
   lugaresDeBusqueda,
   pendientesFase1,
@@ -65,6 +71,8 @@ function estado(cambios = {}) {
     carrerasTop1EnLugares: [MED, ENF],
     tarjetas: TARJETAS,
     perfiles: PERFILES,
+    sugeridas: [],
+    finalistas: [],
     ...cambios,
   };
 }
@@ -299,4 +307,73 @@ test("una tarjeta de familia compartida por dos focos se reacciona una sola vez"
     notas: [reaccion("sal-f1", ENF, "entusiasma", "Te gusta")],
   });
   assert.equal(pendientesFoco(NUT, e).find((p) => p.tarjeta_id === "sal-f1" && p.tipo === "reaccion").ok, true);
+});
+
+// ---------------------------------------------------------------------
+// Fase 3 · Abre y elige
+// ---------------------------------------------------------------------
+
+// Fase 2 completa con Derecho (en mente) y Medicina (de la familia n.º 1 del test).
+const NOTAS_FASE2 = [
+  motivo(DER),
+  reaccion("der-1", DER, "entusiasma", "Te gusta"),
+  reaccion("der-2", DER, "aceptaria", "Lo harías"),
+  eje("personas", "personas_ok"),
+  reaccion("med-1", MED, "desanimaria", "Es mucho"),
+  reaccion("med-2", MED, "aceptaria", "Normal"),
+  eje("estudios", "largos_ok"),
+];
+const fase3 = (cambios = {}) => fase2({ fase: 3, notas: NOTAS_FASE2, sugeridas: [ENF, ARQ], ...cambios });
+
+test("fase 3: los focos son las sugeridas que no se revisaron en la fase 2", () => {
+  assert.deepEqual(focosFase3(fase3()), [ENF, ARQ]);
+  // Una sugerida que ya es foco de la fase 2 no se repite.
+  assert.deepEqual(focosFase3(fase3({ sugeridas: [MED, ARQ] })), [ARQ]);
+  assert.deepEqual(focoVigente(fase3()), ENF);
+  assert.deepEqual(focoVigente(fase3({ foco_actual: ARQ })), ARQ);
+  // Un foco de la fase 2 no es el vigente en la fase 3.
+  assert.deepEqual(focoVigente(fase3({ foco_actual: DER })), ENF);
+});
+
+test("fase 3: los ejes de la fase 2 no cambian al sumar las sugeridas", () => {
+  const ejes2 = ejesDeFocos(fase2({ notas: NOTAS_FASE2 }));
+  const ejes3 = ejesDeFocos(fase3());
+  assert.equal(ejes3[DER], ejes2[DER]);
+  assert.equal(ejes3[MED], ejes2[MED]);
+  // Enfermería (Salud) toma el siguiente eje con polo de su familia; Arquitectura, el primero libre.
+  assert.equal(ejes3[ENF], "horario");
+  assert.equal(ejes3[ARQ], "ingresos");
+});
+
+test("fase 3: agenda de las sugeridas → otro foco → finalistas → listo3", () => {
+  let e = fase3();
+  assert.deepEqual(siguientePendiente(e), { tipo: "reaccion", carrera_id: ENF, tarjeta_id: "sal-f1" });
+  e = fase3({
+    notas: [...NOTAS_FASE2, reaccion("sal-f1", ENF, "entusiasma", "Sí"), reaccion("sal-f2", ENF, "entusiasma", "Sí"), eje("horario", "predecible")],
+  });
+  assert.deepEqual(siguientePendiente(e), { tipo: "otro_foco", carrera_id: ARQ });
+  e = { ...e, notas: [...e.notas, eje("ingresos", "estables")] };
+  assert.deepEqual(siguientePendiente(e), { tipo: "finalistas" });
+  assert.equal(puedeAvanzar(3, e).ok, false);
+  assert.deepEqual(puedeAvanzar(3, e).faltan, [{ tipo: "finalistas" }]);
+  // Una sola finalista no basta si hay al menos 2 candidatas.
+  assert.deepEqual(siguientePendiente({ ...e, finalistas: [DER] }), { tipo: "finalistas" });
+  const listo = { ...e, finalistas: [DER, ARQ] };
+  assert.deepEqual(siguientePendiente(listo), { tipo: "listo3" });
+  assert.deepEqual(puedeAvanzar(3, listo), { ok: true, faltan: [] });
+  // puedeAvanzar(2) no mira la fase 3.
+  assert.deepEqual(puedeAvanzar(2, e), { ok: true, faltan: [] });
+});
+
+test("fase 3: candidatas, finalistas vigentes y mínimo", () => {
+  const e = fase3({ finalistas: [ARQ, "c-otra", DER, ARQ] });
+  assert.deepEqual(candidatasFinalistas(e), [DER, MED, ENF, ARQ]);
+  // Lo que ya no es candidata (o se repite) no cuenta.
+  assert.deepEqual(finalistasVigentes(e), [ARQ, DER]);
+  // Sin sugeridas ni focos: nada que elegir, el pendiente queda hecho.
+  const vacio = estado({ fase: 3, no_sabe_carreras: true, carrerasTop1EnLugares: [] });
+  assert.deepEqual(pendientesFase3(vacio), [{ tipo: "finalistas", ok: true }]);
+  // Con una sola candidata basta con elegirla.
+  const una = estado({ fase: 3, no_sabe_carreras: true, finalistas: [MED] });
+  assert.deepEqual(pendientesFase3(una), [{ tipo: "finalistas", ok: true }]);
 });
