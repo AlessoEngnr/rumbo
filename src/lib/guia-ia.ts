@@ -34,7 +34,7 @@ export const ESQUEMA_TURNO = {
       items: {
         type: "object",
         properties: {
-          tipo: { type: "string", enum: ["lugar", "motivo_carrera", "presion", "porque", "eje"] },
+          tipo: { type: "string", enum: ["lugar", "motivo_carrera", "presion", "porque", "eje", "eleccion"] },
           departamento: { ...texto, description: "lugar: código del departamento." },
           carrera_id: { ...texto, description: "motivo_carrera: id de la carrera en mente." },
           presion: { type: "string", enum: PRESIONES.filter((p) => p !== "nada") },
@@ -78,6 +78,7 @@ const FASES: Record<number, string> = {
   1: "Fase 1 · Punto de partida: dónde vive su familia, dónde estudiaría, qué carreras tiene en mente, por qué y qué le presiona.",
   2: "Fase 2 · Conoce la realidad: cómo es estudiar y trabajar en cada carrera de su lista, con tarjetas «Lo duro» y «Lo que engancha» y datos verificados.",
   3: "Fase 3 · Abre y elige: revisa carreras que no había considerado (sugeridas por ti con su contexto) y elige entre 2 y 5 para comparar en la balanza.",
+  4: "Fase 4 · Pon en la balanza: compara sus finalistas lado a lado (balanza), marca lo que más le importa (prioridades) y elige una primera opción y un plan B. Ayúdale a ver lo que gana y lo que deja con cada una, apoyado en los datos de la balanza y en lo que dijo; nunca le digas cuál elegir.",
 };
 
 export function sistemaTurno(fase: number): string {
@@ -107,6 +108,7 @@ Reglas:
    - presion: una de sus presiones marcadas.
    - porque: tarjeta_id de una tarjeta con reacción (el porqué de su reacción).
    - eje: el eje y uno de sus valores (ver valores_eje).
+   - eleccion: carrera_id de su primera opción (por qué la eligió).
 6. Si el alumno dice que no se iría a un lugar, ofrécele quitarlo de sus lugares, pero no lo des por hecho.
 7. Si objetivo_turno es "eje", formula la pregunta apoyándote en un hecho del foco.
 8. Si una reacción choca con su test, pregunta por qué y, si existe en los hechos, menciona una
@@ -119,7 +121,7 @@ Reglas:
 12. Las reacciones a las tarjetas y los cambios de lugares o carreras los hace el alumno con los
     botones de la pantalla: si quiere hacerlo, dile dónde, no digas que ya lo hiciste.
 13. Sin enlaces ni direcciones web. Máximo ${MAX_MENSAJE_IA} caracteres.
-FASE: ${FASES[fase] ?? FASES[3]}`;
+FASE: ${FASES[fase] ?? FASES[4]}`;
 }
 
 export const SISTEMA_SUGERIR = `Eres Rumbo, un orientador vocacional para escolares y universitarios del Perú.
@@ -151,6 +153,8 @@ export function notaEsperada(o: { tipo: string; departamento?: string; carrera_i
       return { tipo: "presion", presion: o.presion };
     case "porque":
       return { tipo: "porque", tarjeta_id: o.tarjeta_id };
+    case "porque_eleccion":
+      return { tipo: "eleccion", carrera_id: o.carrera_id };
     case "eje":
       return { tipo: "eje", eje: o.eje, valores: VALORES_EJE[o.eje as Eje] };
     default:
@@ -162,7 +166,7 @@ export function notaEsperada(o: { tipo: string; departamento?: string; carrera_i
 // Validador del turno (sección 10)
 // ---------------------------------------------------------------------
 export type NotaIa = {
-  tipo: "lugar" | "motivo_carrera" | "presion" | "porque" | "eje";
+  tipo: "lugar" | "motivo_carrera" | "presion" | "porque" | "eje" | "eleccion";
   departamento?: string;
   carrera_id?: string;
   presion?: string;
@@ -193,6 +197,8 @@ export type PermisosTurno = {
   presiones: string[];
   /** Tarjetas de los focos con una reacción activa. */
   tarjetasConReaccion: string[];
+  /** Fase 4: su primera opción (la nota «eleccion» solo puede ser de ella). */
+  eleccion: string | null;
 };
 
 export type ResultadoTurno = {
@@ -306,6 +312,8 @@ function motivoDescarte(n: unknown, p: PermisosTurno, alumno: string): string | 
       if (!eje) return "V6: eje no válido";
       return v && (VALORES_EJE[eje] as readonly string[]).includes(v) ? null : "V6: valor de eje no válido";
     }
+    case "eleccion":
+      return esTexto(n.carrera_id) && !!p.eleccion && n.carrera_id === p.eleccion ? null : "V6: carrera que no es su primera opción";
     default:
       return "V6: tipo de nota no válido";
   }
@@ -325,6 +333,8 @@ function limpiarNota(n: Record<string, unknown>): NotaIa {
       return { ...base, tarjeta_id: n.tarjeta_id as string };
     case "eje":
       return { ...base, eje: n.eje as string, valor: n.valor as string };
+    case "eleccion":
+      return { ...base, carrera_id: n.carrera_id as string };
   }
 }
 

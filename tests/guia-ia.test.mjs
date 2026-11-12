@@ -87,3 +87,16 @@ test("sugerencias: solo candidatas, sin repetir, sin cifras y entre 2 y 3", () =
   assert.deepEqual(validarSugerencias({ sugerencias: [{ carrera_id: "a", razon: "Te gusta" }] }, ["a"]).fallos, []);
   assert.match(validarSugerencias({}, ["a"]).fallos[0], /V1/);
 });
+
+test("fase 4: la nota eleccion solo vale para su primera opción", () => {
+  const p = { ...PERMISOS, eleccion: "c-der" };
+  const notas = [
+    { tipo: "eleccion", carrera_id: "c-der", resumen: "Te gusta defender a la gente", cita: "defender a la gente" },
+    { tipo: "eleccion", carrera_id: "c-otra", resumen: "Te gusta debatir", cita: "debatir" },
+  ];
+  const r = validarTurno(salida({ notas }), p);
+  assert.deepEqual(r.salida.notas.map((n) => n.carrera_id), ["c-der"]);
+  assert.match(r.descartadas[0].motivo, /primera opción/);
+  // Sin primera opción elegida, ninguna.
+  assert.deepEqual(validarTurno(salida({ notas }), { ...PERMISOS, eleccion: null }).salida.notas, []);
+});

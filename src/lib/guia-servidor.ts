@@ -1476,7 +1476,12 @@ function hechosPermitidos(ctx: Contexto, extras: Extras): HechoPermitido[] {
     const tarjetas = new Map(ctx.tarjetas.map((x) => [x.id, x]));
     for (const ta of tarjetasDelFoco(foco, ctx.agenda).slice(0, 6)) for (const h of tarjetas.get(ta.id)?.hechos ?? []) deHecho(h, nombre);
   }
-  const carreras = unicos([...(foco ? [foco] : []), ...sesion.carreras_en_mente]);
+  // En la fase 4 se conversa sobre las finalistas: sus datos de la balanza van primero.
+  const enBalanza = sesion.fase_actual >= 4;
+  if (enBalanza) {
+    for (const f of balanzaDe(ctx).filas) for (const d of Object.values(f.datos)) for (const id of d?.hecho_ids ?? []) deHecho(id, f.carrera.nombre);
+  }
+  const carreras = enBalanza ? finalistasVigentes(ctx.agenda) : unicos([...(foco ? [foco] : []), ...sesion.carreras_en_mente]);
   for (const c of carreras) for (const h of deCarrera.get(c) ?? []) deHecho(h.id, nombreCarrera(ctx, c));
   const nombres = Object.fromEntries(ctx.geo.departamentos.map((d) => [d.codigo, d.nombre]));
   for (const c of carreras) {
@@ -1497,12 +1502,41 @@ function hechosPermitidos(ctx: Contexto, extras: Extras): HechoPermitido[] {
 /** Entrada del turno (sección 9) y lo que el validador permite. */
 function entradaTurno(ctx: Contexto, extras: Extras, objetivo: Objetivo, texto: string, t: ContextoTextos) {
   const { sesion, agenda } = ctx;
-  const fase = Math.min(sesion.fase_actual, 3);
+  const fase = Math.min(sesion.fase_actual, 4);
   const alumno = contextoAlumno(ctx, t);
-  const foco = fase >= 2 ? focoVigente(agenda) : null;
+  const foco = fase >= 2 && fase <= 3 ? focoVigente(agenda) : null;
   const tarjetas = new Map(ctx.tarjetas.map((x) => [x.id, x]));
   const reaccion = (id: string) => ctx.notas.find((n) => n.tipo === 'reaccion' && n.tarjeta_id === id);
   const hechos = hechosPermitidos(ctx, extras);
+  const eleccion = eleccionVigente(agenda);
+  const planB = planBVigente(agenda);
+  const filas = fase === 4 ? balanzaDe(ctx).filas : [];
+  const textoDato = (d: DatoClave | null) => (d ? `${d.texto} (${d.fuente})` : 'Sin dato verificado');
+  const balanza =
+    fase === 4
+      ? {
+          prioridades: sesion.prioridades.map((c) => NOMBRE_CRITERIO[c]),
+          primera_opcion: eleccion ? nombreCarrera(ctx, eleccion) : null,
+          plan_b: planB ? nombreCarrera(ctx, planB) : null,
+          finalistas: filas.map((f) => ({
+            id: f.carrera.id,
+            nombre: f.carrera.nombre,
+            familia: f.carrera.familia,
+            puesto_de_su_familia: f.familia_puesto,
+            duracion: textoDato(f.datos.duracion),
+            ingreso_egresados: textoDato(f.datos.ingreso),
+            pension: textoDato(f.datos.pension),
+            admision: textoDato(f.datos.admision),
+            lugar_mas_cercano: f.cercania
+              ? { nombre: f.cercania.nombre, viaje: f.cercania.trayecto ? `${f.cercania.trayecto.horas_texto} (estimado)` : null, frecuencia: f.cercania.trayecto?.frecuencia ?? null }
+              : null,
+            reacciones: f.reacciones,
+            motivo: f.motivo,
+            porques: f.porques,
+            destaca_en: f.destaca.map((c) => NOMBRE_CRITERIO[c]),
+          })),
+        }
+      : undefined;
   const entrada = {
     fase,
     ...alumno,
@@ -1519,6 +1553,7 @@ function entradaTurno(ctx: Contexto, extras: Extras, objetivo: Objetivo, texto: 
       : [],
     sugeridas: fase === 3 ? (sesion.sugeridas ?? []).map((s) => ({ id: s.carrera_id, nombre: nombreCarrera(ctx, s.carrera_id), razon: s.razon })) : undefined,
     finalistas: fase === 3 ? finalistasVigentes(agenda).map((c) => nombreCarrera(ctx, c)) : undefined,
+    balanza,
     objetivo_turno: {
       ...objetivo,
       etiqueta: etiquetaPendiente(objetivo, t),
@@ -1540,11 +1575,19 @@ function entradaTurno(ctx: Contexto, extras: Extras, objetivo: Objetivo, texto: 
       ...Object.values(ctx.ev.inicial).map(String),
       ...alumno.ranking.flatMap((f) => [String(f.base), String(f.ajuste), String(f.base + f.ajuste)]),
       ...alumno.lugares.map((l) => l.horas ?? ''),
+      // Fase 4: lo que muestra la balanza (rangos armados con varios hechos, puestos y conteos).
+      ...filas.flatMap((f) => [
+        ...Object.values(f.datos).map((d) => d?.texto ?? ''),
+        f.cercania?.trayecto?.horas_texto ?? '',
+        String(f.familia_puesto ?? ''),
+        ...Object.values(f.reacciones).map(String),
+      ]),
     ],
     lugares: sesion.lugares_estudio,
     carrerasEnMente: sesion.carreras_en_mente,
     presiones: sesion.presiones.filter((p) => p !== 'nada'),
     tarjetasConReaccion: ctx.notas.filter((n) => n.tipo === 'reaccion' && n.tarjeta_id).map((n) => n.tarjeta_id!),
+    eleccion,
   };
   return { entrada, permisos };
 }
@@ -1589,6 +1632,13 @@ function notaDeIa(ctx: Contexto, n: NotaIa, mensajeId: string, t: ContextoTextos
       if (previa?.origen === 'participante') return;
       guardarNota(ctx, { ...base, tipo: 'eje', eje: n.eje!, valor: n.valor! }, previa, mensajeId);
       evento(`Anotado en «Lo que te importa»: ${NOMBRE_EJE[n.eje as Eje].toLocaleLowerCase('es')}`);
+      return;
+    }
+    case 'eleccion': {
+      const previa = ultima((x) => x.tipo === 'eleccion' && x.carrera_id === n.carrera_id);
+      if (previa?.origen === 'participante') return;
+      guardarNota(ctx, { ...base, tipo: 'eleccion', carrera_id: n.carrera_id! }, previa, mensajeId);
+      evento(`Anotado: por qué ${nombreCarrera(ctx, n.carrera_id!)} es tu primera opción`);
       return;
     }
   }
