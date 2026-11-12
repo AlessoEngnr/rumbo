@@ -485,6 +485,16 @@ a.gu-fuente:hover{border-color:var(--brand);color:var(--brand)}
 .gu-porque-box{background:color-mix(in srgb,var(--surface) 70%,transparent);border-radius:var(--r-sm);padding:8px 10px;display:flex;flex-direction:column;gap:4px}
 .gu-porque-box h4{font-size:12px}
 .gu-cierre{background:var(--brand-soft);border:1px solid var(--brand);border-radius:var(--r-lg);padding:16px;display:flex;flex-direction:column;gap:10px}
+/* Fase 3 · Abre y elige: razón de la sugerida y «Tu balanza» */
+.gu-razon{background:var(--brand-soft);border-color:var(--brand)}
+.gu-razon p{margin:0;color:var(--ink)}
+.gu-balanza-cab{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.gu-balanza-lista{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.gu-balanza-item{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface)}
+.gu-balanza-item.sel{border-color:var(--brand);background:var(--brand-soft)}
+.gu-balanza-item input{width:20px;height:20px;margin:2px 0 0;accent-color:var(--brand);flex:none;cursor:pointer}
+.gu-balanza-item label{display:flex;flex-direction:column;gap:2px;min-width:0;cursor:pointer}
+.gu-balanza-item input[aria-busy="true"]{opacity:.6}
 
 /* chat */
 .gu-chat-cab{padding:14px 16px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px}

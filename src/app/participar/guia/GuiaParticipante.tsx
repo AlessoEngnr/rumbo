@@ -22,6 +22,7 @@ import Chat, { type MensajeLocal } from "./Chat";
 import { Almacen, GuiaCtx, conservar, useEstado, useGuia, type Guia, type Instantanea } from "./contexto";
 import Fase1 from "./Fase1";
 import Fase2 from "./Fase2";
+import Fase3 from "./Fase3";
 import Rail from "./Rail";
 
 const SIN_CONEXION = "No hay conexión con el servidor. Revisa tu internet e intenta de nuevo.";
@@ -210,19 +211,48 @@ export default function GuiaParticipante() {
     void ejecutar({ tipo: "ir_fase", fase: 2 }, "ir_fase:2");
   }, [almacen, avisarEnChat, ejecutar]);
 
-  const terminar = useCallback(() => {
+  const avanzarFase3 = useCallback(() => {
     const e = almacen.leer().estado as EstadoGuia | null;
-    if (!e) return;
+    if (!e || e.fase === 3) return;
     if (e.fase < 2) {
       avisarEnChat("Primero pasemos a la fase 2 · Conoce la realidad.");
       return;
     }
     if (!e.avance.fase2.ok) {
-      avisarEnChat(`Antes de terminar, completemos lo pendiente de tus carreras. Falta: ${lista(e.avance.fase2.faltan.map((f) => f.etiqueta))}.`);
+      avisarEnChat(`Antes de ver otras carreras, completemos lo pendiente de las tuyas. Falta: ${lista(e.avance.fase2.faltan.map((f) => f.etiqueta))}.`);
+      return;
+    }
+    // La primera vez Rumbo busca las carreras sugeridas: puede tardar unos segundos.
+    void ejecutar({ tipo: "ir_fase", fase: 3 }, "ir_fase:3");
+  }, [almacen, avisarEnChat, ejecutar]);
+
+  const terminar = useCallback(() => {
+    const e = almacen.leer().estado as EstadoGuia | null;
+    if (!e) return;
+    if (e.fase < 3) {
+      avisarEnChat("Primero pasemos a la fase 3 · Abre y elige.");
+      return;
+    }
+    if (!e.avance.fase3.ok) {
+      avisarEnChat(`Antes de terminar, completemos lo pendiente. Falta: ${lista(e.avance.fase3.faltan.map((f) => f.etiqueta))}.`);
       return;
     }
     void ejecutar({ tipo: "terminar" }, "terminar");
   }, [almacen, avisarEnChat, ejecutar]);
+
+  /** El mensaje del alumno se ve al instante; al llegar la respuesta lo reemplaza el guardado. */
+  const enviarTexto = useCallback<Guia["enviarTexto"]>(
+    async (texto) => {
+      const e = almacen.leer().estado as EstadoGuia | null;
+      if (!e) return false;
+      const id = `local-${++idLocal.current}`;
+      setLocales((ls) => [...ls, { id, fase: e.fase, texto, tipo: "tu", despuesDe: e.mensajes.at(-1)?.id ?? null }]);
+      const ok = await ejecutar({ tipo: "texto", texto }, `texto:${id}`);
+      setLocales((ls) => ls.filter((m) => m.id !== id));
+      return ok;
+    },
+    [almacen, ejecutar],
+  );
 
   // Carga inicial del estado y de los departamentos.
   useEffect(() => {
@@ -272,8 +302,8 @@ export default function GuiaParticipante() {
 
   // Solo funciones: no cambia y no redibuja a nadie.
   const valor = useMemo<Guia>(
-    () => ({ almacen, recargarGeo, ejecutar, avisarEnChat, setEditando, avanzarFase2, terminar }),
-    [almacen, recargarGeo, ejecutar, avisarEnChat, setEditando, avanzarFase2, terminar],
+    () => ({ almacen, recargarGeo, ejecutar, avisarEnChat, setEditando, avanzarFase2, avanzarFase3, enviarTexto, terminar }),
+    [almacen, recargarGeo, ejecutar, avisarEnChat, setEditando, avanzarFase2, avanzarFase3, enviarTexto, terminar],
   );
 
   // ---------- Pantallas previas ----------
@@ -360,11 +390,12 @@ export default function GuiaParticipante() {
 const PASOS = [
   { n: 1 as const, t: "Punto de partida" },
   { n: 2 as const, t: "Conoce la realidad" },
+  { n: 3 as const, t: "Abre y elige" },
 ];
 
 /** Barra de fases: solo se redibuja si cambia la fase o si la guía termina. */
 const Fases = memo(function Fases() {
-  const { ejecutar, avanzarFase2 } = useGuia();
+  const { ejecutar, avanzarFase2, avanzarFase3 } = useGuia();
   const fase = useEstado((e) => e.fase);
   const faseMax = useEstado((e) => e.fase_max);
   const terminada = useEstado((e) => e.terminada);
@@ -372,7 +403,7 @@ const Fases = memo(function Fases() {
     <nav className="gu-stepper" aria-label="Fases de la guía">
       {PASOS.map(({ n, t }) => {
         const actual = !terminada && fase === n;
-        const hecho = terminada || n < fase || (n === 2 && faseMax >= 2 && fase !== 2);
+        const hecho = terminada || (n !== fase && n <= faseMax);
         return (
           <button
             key={n}
@@ -383,7 +414,11 @@ const Fases = memo(function Fases() {
             onClick={() => {
               if (actual) return;
               if (n === 1) void ejecutar({ tipo: "ir_fase", fase: 1 }, "ir_fase:1");
-              else avanzarFase2();
+              else if (n === 2) {
+                // Desde la fase 3 se vuelve directo; desde la 1, se revisa lo que falta.
+                if (fase === 3) void ejecutar({ tipo: "ir_fase", fase: 2 }, "ir_fase:2");
+                else avanzarFase2();
+              } else avanzarFase3();
             }}
           >
             <span className="gu-linea" />
@@ -408,7 +443,7 @@ const Fases = memo(function Fases() {
 const Lienzo = memo(function Lienzo() {
   const fase = useEstado((e) => e.fase);
   const terminada = useEstado((e) => e.terminada);
-  return terminada ? <Terminada /> : fase === 1 ? <Fase1 /> : <Fase2 />;
+  return terminada ? <Terminada /> : fase === 1 ? <Fase1 /> : fase === 2 ? <Fase2 /> : <Fase3 />;
 });
 
 const Pestanas = memo(function Pestanas({ pestana, noLeidos, cambiar }: { pestana: Pestana; noLeidos: number; cambiar: (p: Pestana) => void }) {
@@ -418,7 +453,7 @@ const Pestanas = memo(function Pestanas({ pestana, noLeidos, cambiar }: { pestan
       {(
         [
           ["chat", "Chat"],
-          ["fase", `Fase ${fase}/2`],
+          ["fase", `Fase ${fase}/3`],
           ["ti", "Sobre ti"],
         ] as const
       ).map(([p, t]) => (

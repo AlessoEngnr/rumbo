@@ -64,6 +64,10 @@ export type Guia = {
   setEditando: (e: Editando) => void;
   /** Intenta pasar a la fase 2; si falta algo, el chat lo explica. */
   avanzarFase2: () => void;
+  /** Intenta pasar a la fase 3; si falta algo, el chat lo explica. */
+  avanzarFase3: () => void;
+  /** Envía un mensaje escrito a Rumbo (acción texto). Devuelve true si se envió bien. */
+  enviarTexto: (texto: string) => Promise<boolean>;
   /** Intenta terminar la guía; si falta algo, el chat lo explica. */
   terminar: () => void;
 };
@@ -113,14 +117,16 @@ export function useNombreCarrera(): (id: string | null) => string {
   const enMente = useEstado((e) => e.carreras_en_mente);
   const focos = useEstado((e) => e.focos);
   const foco = useEstado((e) => e.lienzo.fase2?.foco ?? null);
+  const candidatas = useEstado((e) => e.lienzo.fase3?.candidatas ?? null);
   return useMemo(() => {
     const m = new Map<string, string>();
     for (const f of familias) for (const c of f.carreras) m.set(c.id, c.nombre);
     for (const c of enMente) m.set(c.id, c.nombre);
     for (const f of focos) m.set(f.carrera_id, f.nombre);
+    for (const c of candidatas ?? []) m.set(c.id, c.nombre);
     if (foco) m.set(foco.id, foco.nombre);
     return (id) => (id ? (m.get(id) ?? "Carrera") : "Carrera");
-  }, [familias, enMente, focos, foco]);
+  }, [familias, enMente, focos, foco, candidatas]);
 }
 
 export const notasDe = (notas: NotaVista[], tipo: NotaVista["tipo"]) => notas.filter((n) => n.tipo === tipo);

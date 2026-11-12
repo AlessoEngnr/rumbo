@@ -2,7 +2,7 @@
 
 // Fase 2 · Conoce la realidad (sección 4 de docs/guia-ia.md): focos con progreso, datos
 // clave con su fuente, dónde estudiarla, ficha, tarjetas en carrusel con reacciones y
-// «Tu porqué», y «Lo que dijiste al ver esta carrera». Al final, el cierre provisional.
+// «Tu porqué», y «Lo que dijiste al ver esta carrera». La fase 3 reutiliza PestanaFoco y Foco.
 import { memo, useRef, useState } from "react";
 import type { DatoClave, FocoVista, LienzoFase2, TarjetaVista } from "@/lib/guia-estado";
 import { ETIQUETA_REACCION } from "@/lib/guia-textos";
@@ -13,13 +13,12 @@ import Pendientes from "./Pendientes";
 import { Viaje } from "./Viaje";
 
 function Fase2() {
-  const { ejecutar, terminar } = useGuia();
+  const { ejecutar, avanzarFase3 } = useGuia();
   const l = useEstado((e) => e.lienzo.fase2);
   const focos = useEstado((e) => e.focos);
   const focoServidor = useEstado((e) => e.foco_actual);
-  const cierre = useEstado((e) => e.cierre);
   const ocupadoAtras = useOcupado("ir_fase:1");
-  const ocupadoTerminar = useOcupado("terminar");
+  const ocupadoSiguiente = useOcupado("ir_fase:3");
   // La pestaña se marca al instante; el contenido del foco llega con la respuesta.
   const focoActual = useOptimistaDe<string>("foco:") ?? focoServidor;
 
@@ -48,14 +47,6 @@ function Fase2() {
         </div>
       )}
 
-      {cierre && (
-        <div className="gu-cierre" aria-labelledby="h-cierre">
-          <h3 id="h-cierre">Tu resumen</h3>
-          <p>{cierre.texto}</p>
-          <p className="gu-nota-p">Al terminar la guía pasas a la encuesta; tus respuestas quedan guardadas.</p>
-        </div>
-      )}
-
       <div className="gu-acciones-fase">
         <button
           type="button"
@@ -65,8 +56,8 @@ function Fase2() {
         >
           Atrás
         </button>
-        <button type="button" className="gu-btn prim" aria-busy={ocupadoTerminar || undefined} onClick={terminar}>
-          Terminar la guía
+        <button type="button" className="gu-btn prim" aria-busy={ocupadoSiguiente || undefined} onClick={avanzarFase3}>
+          Siguiente: Abre y elige
         </button>
       </div>
     </section>
@@ -75,7 +66,7 @@ function Fase2() {
 
 export default memo(Fase2);
 
-const PestanaFoco = memo(function PestanaFoco({ f, sel }: { f: FocoVista; sel: boolean }) {
+export const PestanaFoco = memo(function PestanaFoco({ f, sel }: { f: FocoVista; sel: boolean }) {
   const { ejecutar } = useGuia();
   const clave = `foco:${f.carrera_id}`;
   const ocupado = useOcupado(clave);
@@ -124,7 +115,7 @@ function Dato({ k, d }: { k: string; d: DatoClave | null }) {
   );
 }
 
-const Foco = memo(function Foco({ l }: { l: LienzoFase2 }) {
+export const Foco = memo(function Foco({ l }: { l: LienzoFase2 }) {
   const notaOsm = useEstado((e) => e.nota_osm);
   return (
     <>
