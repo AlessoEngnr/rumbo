@@ -2,7 +2,7 @@
 
 // Fase 3 · Abre y elige (docs/guia-ia.md): las carreras que Rumbo sugiere, cada una con su
 // razón y el mismo lienzo de la fase 2 (tarjetas, porqué y eje), y «Tu balanza»: entre 2 y 5
-// carreras para comparar en la fase 4. Al final, el cierre provisional.
+// carreras para comparar en la fase 4.
 import { memo } from "react";
 import type { CandidataVista, SugeridaVista } from "@/lib/guia-estado";
 import { useEstado, useGuia, useOcupado, useOptimista, useOptimistaDe } from "./contexto";
@@ -15,13 +15,12 @@ const ORIGEN: Record<CandidataVista["origen"], string> = {
 };
 
 function Fase3() {
-  const { ejecutar, terminar } = useGuia();
+  const { ejecutar, avanzarFase4 } = useGuia();
   const l = useEstado((e) => e.lienzo.fase3);
   const focos = useEstado((e) => e.focos);
   const focoServidor = useEstado((e) => e.foco_actual);
-  const cierre = useEstado((e) => e.cierre);
   const ocupadoAtras = useOcupado("ir_fase:2");
-  const ocupadoTerminar = useOcupado("terminar");
+  const ocupadoSiguiente = useOcupado("ir_fase:4");
   const focoActual = useOptimistaDe<string>("foco:") ?? focoServidor;
   if (!l) return null;
   const sugerida = l.sugeridas.find((s) => s.carrera.id === focoActual) ?? null;
@@ -51,14 +50,6 @@ function Fase3() {
 
       <Balanza />
 
-      {cierre && (
-        <div className="gu-cierre" aria-labelledby="h-cierre">
-          <h3 id="h-cierre">Tu resumen</h3>
-          <p>{cierre.texto}</p>
-          <p className="gu-nota-p">La comparación en la balanza llegará en la siguiente fase. Al terminar la guía pasas a la encuesta; tus respuestas quedan guardadas.</p>
-        </div>
-      )}
-
       <div className="gu-acciones-fase">
         <button
           type="button"
@@ -68,8 +59,8 @@ function Fase3() {
         >
           Atrás
         </button>
-        <button type="button" className="gu-btn prim" aria-busy={ocupadoTerminar || undefined} onClick={terminar}>
-          Terminar la guía
+        <button type="button" className="gu-btn prim" aria-busy={ocupadoSiguiente || undefined} onClick={avanzarFase4}>
+          Siguiente: Pon en la balanza
         </button>
       </div>
     </section>

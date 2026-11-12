@@ -495,6 +495,25 @@ a.gu-fuente:hover{border-color:var(--brand);color:var(--brand)}
 .gu-balanza-item input{width:20px;height:20px;margin:2px 0 0;accent-color:var(--brand);flex:none;cursor:pointer}
 .gu-balanza-item label{display:flex;flex-direction:column;gap:2px;min-width:0;cursor:pointer}
 .gu-balanza-item input[aria-busy="true"]{opacity:.6}
+/* Fase 4 · Pon en la balanza: criterios y comparativa */
+.gu-criterios{display:flex;flex-wrap:wrap;gap:8px}
+.gu-criterio{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink-2);font:inherit;font-size:14px;cursor:pointer}
+.gu-criterio.sel{border-color:var(--brand);background:var(--brand-soft);color:var(--ink);font-weight:700}
+.gu-orden{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--brand);color:var(--brand-ink);font-size:12px;font-weight:700}
+.gu-tabla-caja{overflow-x:auto;margin:0 -4px;padding:0 4px}
+.gu-tabla{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}
+.gu-tabla th,.gu-tabla td{padding:10px;border-bottom:1px solid var(--line);vertical-align:top;text-align:left}
+.gu-tabla thead th{min-width:180px;border-bottom:2px solid var(--line)}
+.gu-tabla thead th:first-child,.gu-tabla tbody th{min-width:120px;width:120px;color:var(--ink-3);font-weight:600}
+.gu-tabla td > *{display:block}
+.gu-tabla td > .gu-estrella{display:inline;float:right;margin-left:6px}
+.gu-tabla tr.importa th{color:var(--ink)}
+.gu-tabla td.mejor{background:var(--brand-soft)}
+.gu-estrella{color:var(--brand);font-size:15px}
+.gu-col-cab{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.gu-col-botones{display:flex;flex-wrap:wrap;gap:6px}
+.gu-destaca{font-size:12px;color:var(--brand)}
+.gu-porques{margin:0;padding-left:16px;display:flex;flex-direction:column;gap:4px}
 
 /* chat */
 .gu-chat-cab{padding:14px 16px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px}

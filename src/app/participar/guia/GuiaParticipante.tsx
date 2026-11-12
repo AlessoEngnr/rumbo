@@ -23,6 +23,7 @@ import { Almacen, GuiaCtx, conservar, useEstado, useGuia, type Guia, type Instan
 import Fase1 from "./Fase1";
 import Fase2 from "./Fase2";
 import Fase3 from "./Fase3";
+import Fase4 from "./Fase4";
 import Rail from "./Rail";
 
 const SIN_CONEXION = "No hay conexión con el servidor. Revisa tu internet e intenta de nuevo.";
@@ -226,15 +227,29 @@ export default function GuiaParticipante() {
     void ejecutar({ tipo: "ir_fase", fase: 3 }, "ir_fase:3");
   }, [almacen, avisarEnChat, ejecutar]);
 
-  const terminar = useCallback(() => {
+  const avanzarFase4 = useCallback(() => {
     const e = almacen.leer().estado as EstadoGuia | null;
-    if (!e) return;
+    if (!e || e.fase === 4) return;
     if (e.fase < 3) {
       avisarEnChat("Primero pasemos a la fase 3 · Abre y elige.");
       return;
     }
     if (!e.avance.fase3.ok) {
-      avisarEnChat(`Antes de terminar, completemos lo pendiente. Falta: ${lista(e.avance.fase3.faltan.map((f) => f.etiqueta))}.`);
+      avisarEnChat(`Antes de ponerlas en la balanza, completemos lo pendiente. Falta: ${lista(e.avance.fase3.faltan.map((f) => f.etiqueta))}.`);
+      return;
+    }
+    void ejecutar({ tipo: "ir_fase", fase: 4 }, "ir_fase:4");
+  }, [almacen, avisarEnChat, ejecutar]);
+
+  const terminar = useCallback(() => {
+    const e = almacen.leer().estado as EstadoGuia | null;
+    if (!e) return;
+    if (e.fase < 4) {
+      avisarEnChat("Primero pasemos a la fase 4 · Pon en la balanza.");
+      return;
+    }
+    if (!e.avance.fase4.ok) {
+      avisarEnChat(`Antes de terminar, completemos lo pendiente. Falta: ${lista(e.avance.fase4.faltan.map((f) => f.etiqueta))}.`);
       return;
     }
     void ejecutar({ tipo: "terminar" }, "terminar");
@@ -302,8 +317,8 @@ export default function GuiaParticipante() {
 
   // Solo funciones: no cambia y no redibuja a nadie.
   const valor = useMemo<Guia>(
-    () => ({ almacen, recargarGeo, ejecutar, avisarEnChat, setEditando, avanzarFase2, avanzarFase3, enviarTexto, terminar }),
-    [almacen, recargarGeo, ejecutar, avisarEnChat, setEditando, avanzarFase2, avanzarFase3, enviarTexto, terminar],
+    () => ({ almacen, recargarGeo, ejecutar, avisarEnChat, setEditando, avanzarFase2, avanzarFase3, avanzarFase4, enviarTexto, terminar }),
+    [almacen, recargarGeo, ejecutar, avisarEnChat, setEditando, avanzarFase2, avanzarFase3, avanzarFase4, enviarTexto, terminar],
   );
 
   // ---------- Pantallas previas ----------
@@ -391,11 +406,12 @@ const PASOS = [
   { n: 1 as const, t: "Punto de partida" },
   { n: 2 as const, t: "Conoce la realidad" },
   { n: 3 as const, t: "Abre y elige" },
+  { n: 4 as const, t: "Pon en la balanza" },
 ];
 
 /** Barra de fases: solo se redibuja si cambia la fase o si la guía termina. */
 const Fases = memo(function Fases() {
-  const { ejecutar, avanzarFase2, avanzarFase3 } = useGuia();
+  const { ejecutar, avanzarFase2, avanzarFase3, avanzarFase4 } = useGuia();
   const fase = useEstado((e) => e.fase);
   const faseMax = useEstado((e) => e.fase_max);
   const terminada = useEstado((e) => e.terminada);
@@ -415,10 +431,13 @@ const Fases = memo(function Fases() {
               if (actual) return;
               if (n === 1) void ejecutar({ tipo: "ir_fase", fase: 1 }, "ir_fase:1");
               else if (n === 2) {
-                // Desde la fase 3 se vuelve directo; desde la 1, se revisa lo que falta.
-                if (fase === 3) void ejecutar({ tipo: "ir_fase", fase: 2 }, "ir_fase:2");
+                // Hacia atrás se vuelve directo; hacia adelante, se revisa lo que falta.
+                if (fase > 2) void ejecutar({ tipo: "ir_fase", fase: 2 }, "ir_fase:2");
                 else avanzarFase2();
-              } else avanzarFase3();
+              } else if (n === 3) {
+                if (fase > 3) void ejecutar({ tipo: "ir_fase", fase: 3 }, "ir_fase:3");
+                else avanzarFase3();
+              } else avanzarFase4();
             }}
           >
             <span className="gu-linea" />
@@ -443,7 +462,7 @@ const Fases = memo(function Fases() {
 const Lienzo = memo(function Lienzo() {
   const fase = useEstado((e) => e.fase);
   const terminada = useEstado((e) => e.terminada);
-  return terminada ? <Terminada /> : fase === 1 ? <Fase1 /> : fase === 2 ? <Fase2 /> : <Fase3 />;
+  return terminada ? <Terminada /> : fase === 1 ? <Fase1 /> : fase === 2 ? <Fase2 /> : fase === 3 ? <Fase3 /> : <Fase4 />;
 });
 
 const Pestanas = memo(function Pestanas({ pestana, noLeidos, cambiar }: { pestana: Pestana; noLeidos: number; cambiar: (p: Pestana) => void }) {
@@ -453,7 +472,7 @@ const Pestanas = memo(function Pestanas({ pestana, noLeidos, cambiar }: { pestan
       {(
         [
           ["chat", "Chat"],
-          ["fase", `Fase ${fase}/3`],
+          ["fase", `Fase ${fase}/4`],
           ["ti", "Sobre ti"],
         ] as const
       ).map(([p, t]) => (
