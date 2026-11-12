@@ -1,4 +1,4 @@
-// Recorrido completo de las fases 1 y 2 de la guía (HU10) contra el servidor local y los
+// Recorrido completo de las fases 1, 2 y 3 de la guía (HU10 + HU11) contra el servidor local y los
 // datos de prueba PRUEBA- (scripts/sembrar-guia-prueba.mjs). Registra un participante por
 // la API, responde el test, recorre la guía con todas las acciones y, al final, borra el
 // participante (su evaluación, sesión, mensajes y notas caen en cascada) y las tarjetas
@@ -8,6 +8,9 @@
 //   node --env-file=.env.local scripts/sembrar-guia-prueba.mjs
 //   node --env-file=.env.local scripts/probar-guia.mjs [http://localhost:3000] [--ver-chat]
 //   node --env-file=.env.local scripts/borrar-guia-prueba.mjs
+//
+// Requiere la migración 0005. Con GEMINI_API_KEY en el servidor, el paso del chat escrito y las
+// sugerencias de la fase 3 usan la IA (gasta unas pocas llamadas); sin ella, los textos de respaldo.
 
 import assert from "node:assert/strict";
 import { createClient } from "@supabase/supabase-js";
@@ -294,14 +297,64 @@ try {
   assert.equal(e.siguiente.objetivo.tipo, "listo2");
   assert.ok(e.focos.every((f) => f.completo));
   assert.equal(e.avance.fase2.ok, true);
+  assert.equal(e.cierre, null, "el cierre llega al completar la fase 3");
+  await accion("terminar", {}, 400);
+  paso("todos los focos de la fase 2 completos; terminar aún no (falta la fase 3)");
+
+  // ---------- Fase 3 · Abre y elige ----------
+  e = await sug(e, "ver_otras");
+  assert.equal(e.fase, 3);
+  const f3 = e.lienzo.fase3;
+  assert.ok(f3.sugeridas.length <= 3);
+  for (const s of f3.sugeridas) {
+    assert.ok(s.razon, "cada sugerida trae su razón");
+    assert.ok(!e.carreras_en_mente.some((c) => c.id === s.carrera.id), "no sugiere carreras que ya tenía");
+  }
+  const idsSugeridas = f3.sugeridas.map((s) => s.carrera.id);
+  paso(`fase 3: ${f3.sugeridas.length} sugeridas (origen: ${f3.sugeridas[0]?.origen ?? "ninguna"}) con su razón`);
+
+  e = await accion("ir_fase", { fase: 2 });
+  e = await accion("ir_fase", { fase: 3 });
+  assert.deepEqual(e.lienzo.fase3.sugeridas.map((s) => s.carrera.id), idsSugeridas);
+  paso("volver a la fase 2 y entrar otra vez no recalcula las sugeridas");
+
+  const tx = await accion("texto", { texto: "Me da curiosidad, quiero ver qué tal es" });
+  assert.ok(tx.mensajes.some((m) => m.rol === "participante" && m.texto === "Me da curiosidad, quiero ver qué tal es"));
+  assert.ok(tx.mensajes.some((m) => m.rol === "ia"), "Rumbo responde (con IA o con el texto de respaldo)");
+  await accion("texto", { texto: "   " }, 400);
+  e = tx;
+  paso(`chat escrito: Rumbo responde (${tx.ia.disponible ? `con IA, quedan ${tx.ia.restantes} llamadas` : "sin IA"}); texto vacío 400`);
+
+  for (let i = 0; i < 40 && !["finalistas", "listo3"].includes(e.siguiente.objetivo.tipo); i++) {
+    const o = e.siguiente.objetivo;
+    if (o.tipo === "reaccion") e = await accion("reaccion", { tarjeta_id: o.tarjeta_id, valor: "entusiasma" });
+    else e = await sug(e, e.siguiente.sugerencias[0].id);
+  }
+  assert.equal(e.siguiente.objetivo.tipo, "finalistas");
+  assert.ok(e.focos.every((f) => f.completo && f.sugerida));
+  await accion("terminar", {}, 400);
+  paso("las sugeridas se revisan con tarjetas, porqué y eje; sin balanza no se puede terminar");
+
+  const cands = e.lienzo.fase3.candidatas;
+  assert.ok(cands.length >= 2);
+  e = await accion("finalista", { carrera_id: cands[0].id, valor: true });
+  await accion("finalista", { carrera_id: cands[0].id, valor: true }, 400);
+  await accion("finalista", { carrera_id: "00000000-0000-4000-8000-000000000000", valor: true }, 400);
+  e = await accion("finalista", { carrera_id: cands[1].id, valor: true });
+  assert.equal(e.lienzo.fase3.balanza.elegidas, 2);
+  assert.equal(e.siguiente.objetivo.tipo, "listo3");
+  paso("balanza: 2 finalistas; repetida o ajena 400");
+
   const top1Test = e.lienzo.fase1.familias[0].nombre;
   const top3 = e.ranking.slice(0, 3).map((f) => f.nombre);
-  assert.equal(
+  assert.ok(
+    e.cierre.texto.startsWith(
+      `Empezaste con Derecho e Ingeniería Civil. Tu test apuntaba a ${top1Test}. Después de conocer la realidad, tus familias más afines son ${top3[0]}, ${top3[1]} y ${top3[2]}. Para comparar elegiste `,
+    ),
     e.cierre.texto,
-    `Empezaste con Derecho e Ingeniería Civil. Tu test apuntaba a ${top1Test}. Después de conocer la realidad, tus familias más afines son ${top3[0]}, ${top3[1]} y ${top3[2]}.`,
   );
   assert.ok(e.ranking.every((f) => f.ajuste >= -15 && f.ajuste <= 10), "ajuste acotado a [−15, +10]");
-  paso("todos los focos completos; cierre provisional del preuniversitario");
+  paso("fase 3 completa; cierre provisional del preuniversitario con su balanza");
 
   e = await sug(e, "terminar");
   assert.equal(e.terminada, true);

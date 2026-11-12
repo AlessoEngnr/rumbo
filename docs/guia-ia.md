@@ -2,7 +2,7 @@
 
 Este documento es la fuente de verdad de la guía. Claude Code debe leerlo completo antes de cada historia de la guía. Si algo de aquí choca con las migraciones existentes, **mandan las migraciones**: adapta nombres y tipos, no inventes columnas en tablas que ya existen y avisa en el resumen.
 
-Prototipo de referencia: `docs/prototipo/rumbo-guia-prototipo.html` (v3). **Alcance actual: fases 1 y 2.** Las fases 3 a 5 están por definir; mientras tanto, la guía termina con un cierre provisional después de la fase 2 (sección 12).
+Prototipo de referencia: `docs/prototipo/rumbo-guia-prototipo.html` (v3). **Alcance actual: fases 1, 2 y 3, y el chat escrito con IA.** Las fases 4 (Pon en la balanza) y 5 (Tu plan) y el informe final están por definir; mientras tanto, la guía termina con un cierre provisional después de la fase 3 (sección 12).
 
 ---
 
@@ -115,7 +115,27 @@ La interfaz muestra siempre «estimado» junto a las horas. No se dan precios de
 **Eje del foco:** el primero del perfil de la familia del foco con un polo definido (no `mixto`) que el alumno aún no tenga; si no hay, el primero sin responder. Si el alumno ya tiene notas `lugar`, el eje `lugar` se considera respondido solo si hay una nota `eje` de lugar; la IA puede apoyarse en lo que dijo de la lejanía.
 - **Cómo se calcula** (`ejesDeFocos` en `src/lib/guia-agenda.ts`): los ejes se reparten en el orden de los focos; cada foco toma el primer eje de su familia con polo definido que no se haya llevado un foco anterior y, si no queda ninguno, el primer eje libre (orden fijo: estudios, ingresos, lugar, horario, personas, autonomía). No se mira qué respondió el alumno: si se recalculara con sus respuestas, al responder el eje del foco cambiaría al siguiente y el foco nunca quedaría completo.
 
-**Para avanzar (cierre provisional):** todos los focos completos y, además, la fase 1 completa (si el alumno volvió a la fase 1 y añadió un lugar lejano o una carrera, eso también falta). Sin ningún foco posible (no sabe sus carreras y la familia n.º 1 no tiene carreras en sus lugares), la fase 2 no pide nada.
+**Para avanzar a la fase 3:** todos los focos completos y, además, la fase 1 completa (si el alumno volvió a la fase 1 y añadió un lugar lejano o una carrera, eso también falta). Sin ningún foco posible (no sabe sus carreras y la familia n.º 1 no tiene carreras en sus lugares), la fase 2 no pide nada.
+
+---
+
+## 4b. Fase 3 · Abre y elige
+
+Sirve para que el alumno mire carreras que no había considerado y elija cuáles comparar.
+
+**Sugeridas (2 o 3, se calculan una sola vez, al entrar por primera vez a la fase 3):**
+1. El servidor arma las **candidatas** (`candidatasSugerencia` en `src/lib/guia-sugerir.ts`): las carreras de las 3 familias más altas del **ranking final** que tengan alguna carrera disponible, ofertadas en los lugares de búsqueda y que no sean foco de la fase 2. Hasta 6 por familia; dentro de cada familia, primero las que tienen tarjetas y luego por oferta.
+2. **La IA elige** entre 2 y 3 candidatas con una razón corta en segunda persona, apoyada en lo que el alumno dijo (notas, reacciones, ejes). La razón no lleva cifras ni afirma cómo es la carrera: invita a comprobarlo en las tarjetas. Validador: solo ids de candidatas, sin repetir, sin cifras ni enlaces, máx. 220 caracteres.
+3. **Sin IA** (o si no pasa el validador): la regla toma la primera candidata de cada familia en el orden del ranking (`sugerirPorRegla`).
+4. Se guardan en `guia_sesion.sugeridas` como `[{carrera_id, razon, origen: 'ia'|'regla'}]` (`null` = aún no se calculan; `[]` = no hubo ninguna viable). Volver a la fase 2 y entrar otra vez no las recalcula.
+
+**Lienzo:** una pestaña por sugerida con «Por qué te la sugiero» y el **mismo lienzo de la fase 2** (datos clave, dónde estudiarla, ficha, tarjetas, porqué y eje). Debajo, **«Tu balanza»**: casillas con las candidatas a finalista (las carreras de la fase 2 —en mente y la de su test— y las sugeridas), con su origen y su oferta.
+
+**Agenda:** por cada sugerida, la misma del foco de la fase 2 (`reaccion` → `porque` por tarjeta obligatoria → `eje`), luego `otro_foco`, luego `finalistas` y `listo3`. Los ejes se reparten sobre los focos de las fases 2 y 3 en ese orden (`ejesDeFocos`), así que los ejes de la fase 2 no cambian; las reacciones a las tarjetas de las sugeridas suman al puntaje como en la fase 2.
+
+**Balanza (`guia_sesion.finalistas`):** entre **2 y 5** carreras (o todas las candidatas si hay menos de 2). Acción `finalista {carrera_id, valor}`. Si el alumno quita una carrera en la fase 1, sale de la balanza.
+
+**Para terminar (cierre provisional):** las fases 1 y 2 completas, todas las sugeridas completas y la balanza elegida.
 
 ---
 
@@ -124,7 +144,7 @@ La interfaz muestra siempre «estimado» junto a las horas. No se dan precios de
 - **≥1280 px:** izquierda «Lo que sé de ti» (300 px), centro con barra de pasos sticky y lienzo, derecha chat (380 px).
 - **900–1279 px:** centro + chat; la izquierda como panel deslizable.
 - **<900 px (probar a 360):** pestañas abajo Chat · Fase · Sobre ti.
-- **Barra de pasos:** mientras las fases 3 a 5 no estén definidas, muestra solo **1 Punto de partida · 2 Conoce la realidad · Cierre**. El prototipo las muestra como «por definir» solo como referencia.
+- **Barra de pasos:** mientras las fases 4 y 5 no estén definidas, muestra **1 Punto de partida · 2 Conoce la realidad · 3 Abre y elige · Cierre**. El prototipo las muestra como «por definir» solo como referencia.
 
 **«Lo que sé de ti», en orden:** Tu ranking (top 4 con delta) · Tu test · **Dónde vives y estudiarías** (residencia y cada lugar con horas y nota `lugar`) · Lo que te importa (x/6) · Lo que te presiona · Por qué estas carreras · Tus reacciones.
 
@@ -231,7 +251,9 @@ guia_sesion
   no_sabe_carreras bool default false,
   presiones text[] default '{}',              -- familia, puntaje, dinero, amigos, nada
   foco_actual null (carrera_id),
-  llamadas_ia int default 0, iniciada_at, terminada_at null
+  llamadas_ia int default 0, iniciada_at, terminada_at null,
+  sugeridas jsonb null,                       -- migración 0005: [{carrera_id, razon, origen}], máx. 3
+  finalistas jsonb default '[]'               -- migración 0005: [carrera_id], máx. 5
 
 mensaje_guia
   id, evaluacion_id, fase smallint, rol check in ('ia','participante','sistema'),
@@ -285,8 +307,12 @@ En `src/lib/guia-agenda.ts` y `src/lib/guia-lugares.ts`, con pruebas:
 
 ## 9. Contrato con Gemini
 
-- Modelo `process.env.GEMINI_MODEL`, salida JSON con `responseSchema`, `temperature` 0.3, timeout 15 s, una llamada por turno más un reintento.
-- Tope: **40 llamadas por evaluación**; luego, modo guiado.
+- Modelo `process.env.GEMINI_MODEL`, salida JSON con `responseJsonSchema`, `temperature` 0.3, timeout `GEMINI_TIMEOUT_MS` (15 s por defecto), razonamiento `GEMINI_THINKING` (`minimal` por defecto), una llamada por turno más un reintento. Tras un timeout no se reintenta (duplicaría la espera). Código: `src/lib/gemini.ts` (llamada) y `src/lib/guia-ia.ts` (esquemas, prompts y validadores, puros y con tests).
+- **Modelo recomendado: `gemini-3.1-flash-lite`.** Medido el 12-11-2026 con la entrada real: 1,5–6 s por turno y salidas válidas. `gemini-3.5-flash` pasó de 25–40 s o respondió 503 por alta demanda; `gemini-3.8-flash` no acepta `minimal` y con `low` pasó de 25 s.
+- Tope: **40 llamadas por evaluación** (cada intento cuenta, `guia_sesion.llamadas_ia`); luego, modo guiado: el campo de texto se desactiva y siguen las sugerencias.
+- **Cuándo se llama a la IA:** solo cuando el alumno escribe en el chat (acción `texto`) y una vez al entrar a la fase 3 (sugeridas). Los clics (lugares, carreras, reacciones, sugerencias del chat) siguen sin IA y responden al instante con los textos fijos de `guia-textos.ts`.
+- `objetivo_turno` lleva además `etiqueta`, `pregunta_de_referencia` (el texto de respaldo) y `nota_esperada` (qué nota responde el pendiente, con sus ids y valores). Si la IA registra la nota del pendiente, responde sin otra pregunta y el servidor agrega la pregunta fija del siguiente; si la IA ya preguntó algo, no se agrega.
+- En la fase 3 la entrada también trae `sugeridas` (con su razón) y `finalistas`.
 
 ### Entrada
 ```json
@@ -374,7 +400,9 @@ FASE: {nombre y objetivo de la fase}
 | V7 | `resumen` ≤ 160 caracteres y sin números que no estén en la cita | Se descarta la nota |
 | V8 | `alerta_bienestar = true` | Se ignora todo; mensaje fijo de apoyo |
 
-- **Reintento:** una vez, con la lista de fallos. Si vuelve a fallar: texto de respaldo del `objetivo_turno`.
+- **V3 en la práctica:** una cifra que está en un hecho permitido pero que la IA no listó en `hechos_usados` se acepta y el servidor agrega ese hecho. También valen las cifras del propio mensaje del alumno.
+- **Notas de la IA:** no pisan una nota que el alumno corrigió (`origen = 'participante'`); una sola nota por objeto en cada turno.
+- **Reintento:** una vez, con la lista de fallos. Si vuelve a fallar: «Perdona, ahora no pude responderte bien. Sigamos por aquí:» y la pregunta de respaldo del `objetivo_turno`.
 - Todo queda en `mensaje_guia` (`objetivo_turno`, `respuesta_json`, `validacion`).
 - **Mensaje fijo de bienestar:** «Gracias por contármelo. Lo que sientes importa. Te recomiendo hablarlo hoy con un adulto de confianza. También puedes llamar gratis a la Línea 113, opción 5. Cuando quieras, seguimos con tu orientación.»
 
@@ -389,19 +417,19 @@ Todas verifican el participante de la sesión, usan `errorSiNoEnCurso` (409), va
 | `GET /api/guia/estado` | Crea `guia_sesion` si no existe y devuelve fase, perfil, ranking, residencia, lugares con trayecto y frecuencia, notas activas, carreras, presiones, focos con progreso, lienzo, pendientes, siguiente pendiente, mensajes y sugerencias |
 | `GET /api/guia/geo` | Departamentos y provincias para los selects |
 | `GET /api/guia/carreras?q=` | Buscador nacional (normaliza minúsculas y tildes; máx. 8; con la oferta en los lugares del alumno) |
-| `POST /api/guia/turno` `{texto}` | Turno con IA (máx. 600 caracteres) |
-| `POST /api/guia/accion` `{tipo, …}` | Sin IA: `residencia {provincia}`, `agregar_lugar {departamento}` (máx. 3), `quitar_lugar`, `lugares_no_sabe`, `agregar_carrera {carrera_id}` (máx. 4), `quitar_carrera`, `no_sabe_carreras`, `presiones {lista}`, `cambiar_foco`, `reaccion {tarjeta_id, valor}`, `editar_nota {nota_id, resumen?, valor?}`, `ir_fase {fase}`, `terminar` |
+| `POST /api/guia/accion` `{tipo, …}` | `residencia {provincia}`, `agregar_lugar {departamento}` (máx. 3), `quitar_lugar`, `lugares_no_sabe`, `agregar_carrera {carrera_id}` (máx. 4), `quitar_carrera`, `no_sabe_carreras`, `presiones {lista}`, `cambiar_foco`, `reaccion {tarjeta_id, valor}`, `editar_nota {nota_id, resumen?, valor?}`, `sugerencia {id, para}`, `ir_fase {fase}` (1 a 3), `finalista {carrera_id, valor}`, `texto {texto}` (turno con IA, máx. 600 caracteres) y `terminar` |
 
+- El turno con IA va por la misma ruta (acción `texto`), no por `/api/guia/turno`: así comparte la cola del cliente, los eventos de ranking y la pregunta del siguiente pendiente.
 - Cada acción deja un `mensaje_guia` de rol `sistema` con el texto del evento.
-- Si una acción cambia el siguiente pendiente y quedan llamadas, el servidor pide a la IA el mensaje que lo pregunta (si no, texto de respaldo).
+- Si una acción cambia el siguiente pendiente, el servidor agrega la pregunta fija que lo pregunta (texto de respaldo). Los clics no llaman a la IA, para que respondan al instante.
 - Quitar un lugar o una carrera desactiva sus notas.
 - `ir_fase` y `terminar` validan las reglas de avance; si faltan pendientes, responden 400 con la lista.
 
 ---
 
-## 12. Cierre provisional (mientras no existan las fases 3 a 5)
+## 12. Cierre provisional (mientras no existan las fases 4 y 5)
 
-Al completar la fase 2, el botón **«Terminar la guía»** muestra un resumen y luego lleva a la encuesta:
+Al completar la fase 3, el botón **«Terminar la guía»** muestra un resumen y luego lleva a la encuesta. Al texto de cada caso se le agrega «Para comparar elegiste {finalistas}.»:
 - **Preuniversitario:** «Empezaste con {carreras en mente}. Tu test apuntaba a {familia 1 del test}. Después de conocer la realidad, tus familias más afines son {top 3 final}.»
 - **Universitario, su carrera actual está en el top 3 final:** «Tu carrera, {carrera}, está entre tus familias más afines: lo que te gusta hacer encaja con lo que estudias.»
 - **Universitario, no está:** «Tu carrera no salió entre tus primeras familias. Esto es solo una evaluación de intereses, no un juicio sobre tu carrera ni sobre cómo te irá. Si te dio curiosidad, puedes investigar más por tu cuenta. Te dejamos tus resultados.»
@@ -447,7 +475,9 @@ T001,sal,Medicina Humana,duro,Un año lejos de casa,"Al titularte haces el SERUM
 
 ## 14. Fuera de alcance por ahora
 
-- **Fases 3 a 5** (abrir y elegir, comparar, plan con financiamiento): por definir.
+- **Fase 4 · Pon en la balanza** (comparar lado a lado las finalistas) y **fase 5 · Tu plan** (universidades, admisión, financiamiento y plan B): por definir. Hoy faltan los datos que necesitan: no hay hechos vigentes de `pension_ciclo` ni de `ingreso_egresados`, y `programa_financiamiento` está vacía.
+- **Informe final** que la IA escribe con todo lo que el alumno llenó: por definir.
+- En el turno con IA, `carreras_mencionadas`, `lugares_mencionados` («¿Añadir X?») y las `sugerencias` escritas por la IA: por ahora no se piden; el chat sigue con las sugerencias fijas de cada pendiente.
 - Testimonios, bots recolectores y cola de revisión de hechos en el panel (las tablas quedan listas).
 - Precio de pasajes y viajes en avión.
 - Reporte PDF y botón de WhatsApp.
