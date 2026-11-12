@@ -6,7 +6,7 @@
 import { memo, useRef, useState } from "react";
 import type { DatoClave, FocoVista, LienzoFase2, TarjetaVista } from "@/lib/guia-estado";
 import { ETIQUETA_REACCION } from "@/lib/guia-textos";
-import { VALORES_REACCION } from "@/lib/guia-tipos";
+import { MAX_RESUMEN_NOTA, VALORES_REACCION } from "@/lib/guia-tipos";
 import { useEstado, useGuia, useOcupado, useOptimista, useOptimistaDe } from "./contexto";
 import Nota from "./Nota";
 import Pendientes from "./Pendientes";
@@ -329,20 +329,50 @@ const Tarjeta = memo(function Tarjeta({ t, carreraId, pos, total, visible }: { t
       </div>
       {t.reaccion && (
         <div className="gu-porque-box">
-          <h4>Tu porqué</h4>
-          <Nota
-            nota={t.reaccion}
-            ctx="lienzo"
-            vacio={
-              t.obligatoria
-                ? pideEsta
-                  ? "Rumbo te lo está preguntando en el chat"
-                  : "Rumbo te preguntará por qué"
-                : "Opcional: si quieres, cuéntalo con «Editar»."
-            }
-          />
+          <h4>Tu porqué{!t.obligatoria && <span className="gu-opcional"> opcional</span>}</h4>
+          {t.porque ? (
+            <Nota nota={t.reaccion} ctx="lienzo" />
+          ) : (
+            <PorqueDirecto notaId={t.reaccion.id} titulo={t.titulo} pideEsta={pideEsta} />
+          )}
         </div>
       )}
     </article>
   );
 });
+
+/**
+ * Escribir el porqué en la misma tarjeta (sin pasar por el chat). Se guarda como una versión
+ * de la nota de la reacción con el texto del alumno (editar_nota, origen «Lo corregiste»).
+ */
+function PorqueDirecto({ notaId, titulo, pideEsta }: { notaId: string; titulo: string; pideEsta: boolean }) {
+  const { ejecutar } = useGuia();
+  const [texto, setTexto] = useState("");
+  const clave = `nota:${notaId}`;
+  const ocupado = useOcupado(clave);
+  const id = `porque-${notaId}`;
+  const limpio = texto.trim().replace(/\s+/g, " ");
+  return (
+    <form
+      className="gu-editor"
+      onSubmit={async (ev) => {
+        ev.preventDefault();
+        if (!limpio || ocupado) return;
+        if (await ejecutar({ tipo: "editar_nota", nota_id: notaId, resumen: limpio }, clave)) setTexto("");
+      }}
+    >
+      <label className="gu-sub" htmlFor={id}>
+        {pideEsta ? "Escríbelo aquí o respóndele a Rumbo en el chat." : `¿Por qué reaccionaste así a «${titulo}»?`}
+      </label>
+      <textarea id={id} value={texto} maxLength={MAX_RESUMEN_NOTA} placeholder="Por ejemplo: no me veo haciendo eso todos los días" onChange={(ev) => setTexto(ev.target.value)} />
+      <div className="gu-editor-pie">
+        <span className="gu-cuenta" aria-hidden="true">
+          {texto.length}/{MAX_RESUMEN_NOTA}
+        </span>
+        <button type="submit" className="gu-btn mini prim" disabled={!limpio} aria-busy={ocupado || undefined}>
+          {ocupado ? "Guardando…" : "Guardar mi porqué"}
+        </button>
+      </div>
+    </form>
+  );
+}

@@ -411,6 +411,10 @@ async function leerBase(id: string, mensajes: number): Promise<Base> {
   ]);
   falla('guia_contexto', rpc.error);
   const r = rpc.data as RespuestaContexto;
+  // Sin la migración 0005, la fase 3 no puede guardar sus sugeridas ni la balanza: mejor un error claro.
+  if (r.sesion && !('sugeridas' in r.sesion)) {
+    throw new Error('Falta aplicar supabase/migrations/0005_guia_fase3_ia.sql en Supabase (guia_sesion.sugeridas no existe).');
+  }
   const e = r.evaluacion;
   if (!e || !r.participante) throw new ErrorGuia(404, ERROR_NO_EXISTE);
   if (DIMENSIONES.some((d) => e[columnaIni(d) as `ini_${Letra}`] === null)) {
@@ -1200,13 +1204,14 @@ async function pedirIa<T>(
   entrada: unknown,
   esquema: object,
   validar: (json: unknown) => { fallos: string[]; valor: T | null },
+  op: { que: string; timeoutMs?: number },
 ): Promise<ResultadoIa<T>> {
   const turnos: Turno[] = [{ rol: 'user', texto: JSON.stringify(entrada) }];
   const intentos: Record<string, unknown>[] = [];
   const modelo = process.env.GEMINI_MODEL;
   let json: unknown = null;
   for (let i = 0; i < 2; i++) {
-    const r = await llamarGemini({ sistema, turnos, esquema });
+    const r = await llamarGemini({ sistema, turnos, esquema, timeoutMs: op.timeoutMs });
     if (!r.ok) {
       intentos.push({ ms: r.ms, error: r.error });
       // Reintentar tras un timeout duplicaría la espera del alumno.
@@ -1222,7 +1227,7 @@ async function pedirIa<T>(
       { rol: 'user', texto: `Tu respuesta no pasó la validación:\n- ${v.fallos.join('\n- ')}\nCorrígela y responde de nuevo con el mismo formato.` },
     );
   }
-  if (intentos.length) console.warn('IA sin respuesta válida', JSON.stringify(intentos).slice(0, 500));
+  if (intentos.length) console.warn(`IA (${op.que}) sin respuesta válida`, JSON.stringify(intentos).slice(0, 500));
   return { valor: null, llamadas: intentos.length, json, validacion: { modelo, intentos, respaldo: true } };
 }
 
@@ -1409,6 +1414,9 @@ function notaDeIa(ctx: Contexto, n: NotaIa, mensajeId: string, t: ContextoTextos
   }
 }
 
+/** Las sugeridas tienen respaldo por regla: no se hace esperar al alumno más que esto. */
+const TIMEOUT_SUGERIDAS = 8000;
+
 const SIN_IA = 'Por ahora no puedo leer mensajes escritos. Sigamos con las respuestas sugeridas y los controles del centro.';
 const SIN_LLAMADAS = 'Ya conversamos bastante por escrito. Desde aquí seguimos con las respuestas sugeridas y los controles del centro.';
 const IA_FALLO = 'Perdona, ahora no pude responderte bien. Sigamos por aquí:';
@@ -1430,7 +1438,7 @@ async function turno(ctx: Contexto, extras: Extras, texto: string, ef: Efectos) 
     const v = validarTurno(json, permisos);
     descartadas = v.descartadas;
     return { fallos: v.fallos, valor: v.salida };
-  });
+  }, { que: 'turno' });
   ctx.lote.llamadas_ia += r.llamadas;
   const auditoria = { respuesta_json: r.json, validacion: { ...r.validacion, notas_descartadas: descartadas } };
   if (!r.valor) {
@@ -1464,7 +1472,7 @@ async function elegirSugeridas(ctx: Contexto, extras: Extras): Promise<{ sugerid
   const r = await pedirIa<CarreraSugerida[]>(SISTEMA_SUGERIR, entrada, ESQUEMA_SUGERIR, (json) => {
     const v = validarSugerencias(json, ids);
     return { fallos: v.fallos, valor: v.fallos.length ? null : v.sugeridas };
-  });
+  }, { que: 'sugeridas', timeoutMs: TIMEOUT_SUGERIDAS });
   ctx.lote.llamadas_ia += r.llamadas;
   return { sugeridas: r.valor ?? sugerirPorRegla(candidatas), auditoria: { respuesta_json: r.json, validacion: r.validacion } };
 }
@@ -1632,7 +1640,10 @@ async function aplicar(ctx: Contexto, extras: Extras, a: Accion, ef: Efectos): P
       }
       const resumen = a.resumen ?? n.resumen;
       if (resumen === n.resumen && valor === n.valor) throw new ErrorGuia(400, 'No cambiaste nada en la nota.');
-      const msg = evento('Corregiste lo que entendió Rumbo');
+      // El primer porqué escrito en la tarjeta no corrige nada: se anota.
+      const primerPorque = n.tipo === 'reaccion' && !n.resumen?.trim() && a.resumen !== undefined;
+      const titulo = ctx.tarjetas.find((x) => x.id === n.tarjeta_id)?.titulo ?? '';
+      const msg = evento(primerPorque ? `Anotaste tu porqué de «${titulo}»` : 'Corregiste lo que entendió Rumbo');
       guardarNota(
         ctx,
         {

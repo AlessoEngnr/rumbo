@@ -18,11 +18,18 @@ export const iaConfigurada = () => !!process.env.GEMINI_API_KEY && !!process.env
 
 const URL_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 
-export async function llamarGemini(a: { sistema: string; turnos: Turno[]; esquema: object; maxTokens?: number }): Promise<RespuestaGemini> {
+export async function llamarGemini(a: {
+  sistema: string;
+  turnos: Turno[];
+  esquema: object;
+  maxTokens?: number;
+  /** Timeout de esta llamada; por defecto GEMINI_TIMEOUT_MS o 15 s. */
+  timeoutMs?: number;
+}): Promise<RespuestaGemini> {
   const inicio = Date.now();
   const ms = () => Date.now() - inicio;
   if (!iaConfigurada()) return { ok: false, error: 'IA no configurada', ms: 0 };
-  const timeout = Number(process.env.GEMINI_TIMEOUT_MS) || 15000;
+  const timeout = a.timeoutMs ?? (Number(process.env.GEMINI_TIMEOUT_MS) || 15000);
   try {
     const res = await fetch(`${URL_BASE}/${encodeURIComponent(process.env.GEMINI_MODEL!)}:generateContent`, {
       method: 'POST',
