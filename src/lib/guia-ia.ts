@@ -93,8 +93,11 @@ Reglas:
    Usa la frase de frecuencia que te da el sistema; no inventes otra ni hables de precios de pasajes.
 3. No escribas puntajes ni digas cuánto sube o baja una familia.
 4. Tu prioridad es objetivo_turno: haz esa pregunta (o responde lo que te preguntaron y vuelve a ella).
-   Máximo una pregunta por mensaje. Si con este mensaje el alumno ya respondió objetivo_turno y
-   registras su nota, no hagas otra pregunta: responde en una o dos frases; el sistema seguirá.
+   Máximo una pregunta por mensaje. objetivo_turno.nota_esperada dice qué nota responde ese objetivo:
+   si el mensaje del alumno lo responde, registra ESA nota (con esos ids y uno de sus valores) y no
+   hagas otra pregunta: responde en una o dos frases cálidas; el sistema hará la siguiente.
+   Si además dijo algo que responde otra nota permitida, regístrala también. Nunca preguntes algo
+   que el alumno ya respondió en este mensaje o en el historial.
 5. Registra en "notas" solo lo que el alumno dijo en ESTE mensaje: resumen de una frase en segunda
    persona (máx. ${MAX_RESUMEN_NOTA} caracteres, "Te gusta…", "Prefieres…") y una cita copiada tal cual de
    su mensaje. Si no hay una frase clara, no registres nada. No deduzcas rasgos de personalidad ni
@@ -129,7 +132,31 @@ le desanima, lo que le importa) y, si puedes, de familias distintas. Para cada u
 corta en segunda persona, apoyada en algo concreto que dijo ("Dijiste que te gusta ayudar a otros…").
 Reglas: usa solo carrera_id de CANDIDATAS; sin cifras ni datos que no estén en el contexto; sin
 enlaces; no decides por el alumno: son opciones para mirar, no recomendaciones finales.
+No afirmes cómo es una carrera (horarios, sueldos, dificultad, guardias, demanda): no tienes datos
+verificados de eso. Conecta la carrera con lo que el alumno dijo y deja que él lo compruebe en las
+tarjetas ("Dijiste que quieres ayudar a otros; mira si Psicología te da eso").
 Máximo ${MAX_RAZON} caracteres por razón.`;
+
+/**
+ * La nota que responde un objetivo (la IA la recibe en objetivo_turno.nota_esperada).
+ * null si el objetivo no se responde con una nota (elegir, reaccion, otro_foco, listos…).
+ */
+export function notaEsperada(o: { tipo: string; departamento?: string; carrera_id?: string; presion?: string; tarjeta_id?: string; eje?: string }) {
+  switch (o.tipo) {
+    case "lejania":
+      return { tipo: "lugar", departamento: o.departamento, valores: VALORES_LUGAR };
+    case "motivo":
+      return { tipo: "motivo_carrera", carrera_id: o.carrera_id };
+    case "presion":
+      return { tipo: "presion", presion: o.presion };
+    case "porque":
+      return { tipo: "porque", tarjeta_id: o.tarjeta_id };
+    case "eje":
+      return { tipo: "eje", eje: o.eje, valores: VALORES_EJE[o.eje as Eje] };
+    default:
+      return null;
+  }
+}
 
 // ---------------------------------------------------------------------
 // Validador del turno (sección 10)

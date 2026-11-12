@@ -70,6 +70,20 @@ import {
   type TrayectoVista,
 } from '@/lib/guia-estado';
 import type { Accion } from '@/lib/guia-acciones';
+import { iaConfigurada, llamarGemini, type Turno } from '@/lib/gemini';
+import {
+  ESQUEMA_SUGERIR,
+  ESQUEMA_TURNO,
+  MENSAJE_BIENESTAR,
+  notaEsperada,
+  SISTEMA_SUGERIR,
+  sistemaTurno,
+  validarSugerencias,
+  validarTurno,
+  type NotaIa,
+  type PermisosTurno,
+  type SalidaTurno,
+} from '@/lib/guia-ia';
 import { candidatasSugerencia, sugerirPorRegla, type Candidata } from '@/lib/guia-sugerir';
 import {
   MAX_CARRERAS_EN_MENTE,
@@ -459,7 +473,16 @@ const sesionNueva = (id: string): FilaGuiaSesion => ({
 // ---------------------------------------------------------------------
 // Lo que escribe una acción: un lote, guardado con una llamada a guia_guardar (migración 0004)
 // ---------------------------------------------------------------------
-type MensajeNuevo = { id: string; fase: number; rol: RolMensaje; texto: string; accion: Record<string, unknown> | null; objetivo_turno: Objetivo | null };
+/** Auditoría de un mensaje de la IA (mensaje_guia.hechos_usados, respuesta_json y validacion). */
+type Auditoria = { hechos_usados?: string[]; respuesta_json?: unknown; validacion?: unknown };
+type MensajeNuevo = {
+  id: string;
+  fase: number;
+  rol: RolMensaje;
+  texto: string;
+  accion: Record<string, unknown> | null;
+  objetivo_turno: Objetivo | null;
+} & Auditoria;
 type NotaGuardada = Omit<FilaNota, 'activa' | 'created_at'> & { mensaje_id: string | null };
 type Lote = {
   crear_sesion: boolean;
@@ -468,8 +491,10 @@ type Lote = {
   desactivar: string[];
   mensajes: MensajeNuevo[];
   notas: NotaGuardada[];
+  /** Llamadas a Gemini de esta acción: guia_guardar las suma a llamadas_ia (migración 0005). */
+  llamadas_ia: number;
 };
-const loteVacio = (): Lote => ({ crear_sesion: false, sesion: {}, terminar: false, desactivar: [], mensajes: [], notas: [] });
+const loteVacio = (): Lote => ({ crear_sesion: false, sesion: {}, terminar: false, desactivar: [], mensajes: [], notas: [], llamadas_ia: 0 });
 
 type Guardado = { sesion_creada: boolean; mensajes: { id: string; created_at: string }[]; notas: { id: string; created_at: string }[] };
 
@@ -478,7 +503,13 @@ const ERROR_OTRA_PESTANA = 'Tu guía cambió en otra pestaña. Recarga la págin
 /** Guarda el lote en una transacción (todo o nada). */
 async function guardar(id: string, lote: Lote): Promise<Guardado> {
   const vacio =
-    !lote.crear_sesion && !lote.terminar && !lote.desactivar.length && !lote.mensajes.length && !lote.notas.length && !Object.keys(lote.sesion).length;
+    !lote.crear_sesion &&
+    !lote.terminar &&
+    !lote.desactivar.length &&
+    !lote.mensajes.length &&
+    !lote.notas.length &&
+    !lote.llamadas_ia &&
+    !Object.keys(lote.sesion).length;
   if (vacio) return { sesion_creada: false, mensajes: [], notas: [] };
   const { data, error } = await db.rpc('guia_guardar', { p_evaluacion: id, p_lote: lote });
   if (error) {
@@ -598,6 +629,7 @@ function despuesDelLote(antes: Contexto): Contexto {
     ...antes.sesion,
     ...lote.sesion,
     terminada_at: lote.terminar ? new Date().toISOString() : antes.sesion.terminada_at,
+    llamadas_ia: (antes.sesion.llamadas_ia ?? 0) + lote.llamadas_ia,
   });
   const fuera = new Set(lote.desactivar);
   const ahora = new Date().toISOString();
@@ -776,7 +808,7 @@ export const MAX_LLAMADAS_IA = 40;
 
 function estadoIa(s: FilaGuiaSesion): EstadoGuia['ia'] {
   const restantes = Math.max(0, MAX_LLAMADAS_IA - (s.llamadas_ia ?? 0));
-  return { disponible: false, restantes };
+  return { disponible: iaConfigurada() && restantes > 0 && !s.terminada_at, restantes };
 }
 
 function armar(ctx: Contexto, extras: Extras, mensajes: MensajeVista[]): EstadoGuia {
@@ -979,7 +1011,7 @@ function registrar(
   ctx: Contexto,
   rol: RolMensaje,
   texto: string,
-  extra: { fase?: number; accion?: Record<string, unknown>; objetivo_turno?: Objetivo | null } = {},
+  extra: { fase?: number; accion?: Record<string, unknown>; objetivo_turno?: Objetivo | null } & Auditoria = {},
 ): string {
   const id = crypto.randomUUID();
   ctx.lote.mensajes.push({
@@ -989,6 +1021,9 @@ function registrar(
     texto,
     accion: extra.accion ?? null,
     objetivo_turno: extra.objetivo_turno ?? null,
+    ...(extra.hechos_usados ? { hechos_usados: extra.hechos_usados } : {}),
+    ...(extra.respuesta_json !== undefined ? { respuesta_json: extra.respuesta_json } : {}),
+    ...(extra.validacion !== undefined ? { validacion: extra.validacion } : {}),
   });
   return id;
 }
@@ -1075,7 +1110,13 @@ export async function buscarCarrerasGuia(id: string, q: string): Promise<Carrera
   }));
 }
 
-type Efectos = { mensajesIa: string[]; preguntarDeNuevo: boolean; redirigir?: string };
+/** Mensajes de Rumbo que la acción agrega al final (después de los eventos de ranking). */
+type MensajeIa = string | ({ texto: string } & Auditoria);
+/** iaPregunto: la IA ya hizo una pregunta en este turno (no se agrega la pregunta fija del pendiente). */
+type Efectos = { mensajesIa: MensajeIa[]; preguntarDeNuevo: boolean; iaPregunto?: boolean; redirigir?: string };
+
+/** Historial que ve la IA en cada turno: los últimos mensajes de la fase. */
+const MENSAJES_HISTORIAL = 10;
 
 /**
  * POST /api/guia/accion: aplica la acción y devuelve el estado completo con SOLO los mensajes
@@ -1083,7 +1124,8 @@ type Efectos = { mensajesIa: string[]; preguntarDeNuevo: boolean; redirigir?: st
  * de después se calcula en memoria con lo que se va a guardar, sin volver a leer.
  */
 export async function ejecutarAccion(id: string, accion: Accion, reintento = false): Promise<EstadoGuia> {
-  const base = await leerBase(id, 0);
+  // Un mensaje escrito necesita el historial para la IA; las demás acciones, no.
+  const base = await leerBase(id, accion.tipo === 'texto' ? MENSAJES_HISTORIAL : 0);
   exigirEnCurso(base.ev);
   const antes = derivar(base, base.sesion ?? sesionNueva(id), base.notas, !base.sesion, loteVacio());
   if (antes.sesion.terminada_at) throw new ErrorGuia(409, ERROR_GUIA_TERMINADA);
@@ -1103,12 +1145,16 @@ export async function ejecutarAccion(id: string, accion: Accion, reintento = fal
     const dif = f.ajuste - (previo.get(f.id) ?? 0);
     if (dif) registrar(despues, 'sistema', `${f.nombre} ${dif > 0 ? '+' : '−'}${Math.abs(dif)}`);
   }
-  for (const texto of efectos.mensajesIa) registrar(despues, 'ia', texto);
+  for (const m of efectos.mensajesIa) {
+    if (typeof m === 'string') registrar(despues, 'ia', m);
+    else registrar(despues, 'ia', m.texto, m);
+  }
 
   // Si cambió lo que toca preguntar, Rumbo lo pregunta (texto de respaldo mientras no haya IA).
   const objDespues = siguientePendiente(despues.agenda);
   const cambioFase = despues.sesion.fase_actual !== antes.sesion.fase_actual;
-  if (!despues.sesion.terminada_at && (efectos.preguntarDeNuevo || cambioFase || claveObjetivo(objDespues) !== claveObjetivo(objAntes))) {
+  const cambio = efectos.preguntarDeNuevo || cambioFase || claveObjetivo(objDespues) !== claveObjetivo(objAntes);
+  if (!despues.sesion.terminada_at && cambio && !efectos.iaPregunto) {
     registrar(despues, 'ia', preguntaDe(objDespues, contextoTextos(despues, extras)), { objetivo_turno: objDespues });
   }
 
@@ -1144,10 +1190,283 @@ function candidatasDe(ctx: Contexto): Candidata[] {
   });
 }
 
-/** Las 2–3 carreras que Rumbo sugiere al entrar a la fase 3. */
-async function elegirSugeridas(ctx: Contexto, ef: Efectos): Promise<CarreraSugerida[]> {
-  void ef;
-  return sugerirPorRegla(candidatasDe(ctx));
+// ---------------------------------------------------------------------
+// IA (secciones 9 y 10): una llamada y, si no pasa el validador, un reintento con los fallos
+// ---------------------------------------------------------------------
+type ResultadoIa<T> = { valor: T | null; llamadas: number; json: unknown; validacion: Record<string, unknown> };
+
+async function pedirIa<T>(
+  sistema: string,
+  entrada: unknown,
+  esquema: object,
+  validar: (json: unknown) => { fallos: string[]; valor: T | null },
+): Promise<ResultadoIa<T>> {
+  const turnos: Turno[] = [{ rol: 'user', texto: JSON.stringify(entrada) }];
+  const intentos: Record<string, unknown>[] = [];
+  const modelo = process.env.GEMINI_MODEL;
+  let json: unknown = null;
+  for (let i = 0; i < 2; i++) {
+    const r = await llamarGemini({ sistema, turnos, esquema });
+    if (!r.ok) {
+      intentos.push({ ms: r.ms, error: r.error });
+      // Reintentar tras un timeout duplicaría la espera del alumno.
+      if (r.error.startsWith('timeout')) break;
+      continue;
+    }
+    json = r.json;
+    const v = validar(r.json);
+    intentos.push({ ms: r.ms, tokens: r.tokens, fallos: v.fallos });
+    if (!v.fallos.length && v.valor) return { valor: v.valor, llamadas: intentos.length, json, validacion: { modelo, intentos } };
+    turnos.push(
+      { rol: 'model', texto: r.texto },
+      { rol: 'user', texto: `Tu respuesta no pasó la validación:\n- ${v.fallos.join('\n- ')}\nCorrígela y responde de nuevo con el mismo formato.` },
+    );
+  }
+  if (intentos.length) console.warn('IA sin respuesta válida', JSON.stringify(intentos).slice(0, 500));
+  return { valor: null, llamadas: intentos.length, json, validacion: { modelo, intentos, respaldo: true } };
+}
+
+/** Lo que la IA sabe del alumno (entrada del turno y de las sugerencias, sección 9). */
+function contextoAlumno(ctx: Contexto, t: ContextoTextos) {
+  const { sesion } = ctx;
+  const prov = sesion.residencia_provincia ? ctx.geo.provPorCodigo.get(sesion.residencia_provincia) : undefined;
+  const objeto = (n: FilaNota) =>
+    n.tipo === 'lugar'
+      ? nombreDep(ctx, n.departamento?.trim() ?? '')
+      : n.tipo === 'motivo_carrera'
+        ? nombreCarrera(ctx, n.carrera_id ?? '')
+        : n.tipo === 'presion'
+          ? n.presion
+          : n.tipo === 'reaccion'
+            ? `tarjeta «${t.tarjetas[n.tarjeta_id ?? ''] ?? ''}» de ${nombreCarrera(ctx, n.carrera_id ?? '')}`
+            : n.eje;
+  return {
+    grupo: ctx.ev.grupo,
+    perfil: { holland: codigoHolland(ctx.ev.inicial).join(''), dimensiones: ctx.ev.inicial },
+    ranking: rankingDe(ctx).map((f) => ({ familia: f.id, nombre: f.nombre, base: f.base, ajuste: f.ajuste })),
+    residencia: prov ? { departamento: nombreDep(ctx, prov.departamento_codigo), provincia: prov.nombre } : null,
+    lugares: sesion.lugares_estudio.map((d) => {
+      const tr = ctx.trayectos[d];
+      return { codigo: d, nombre: nombreDep(ctx, d), horas: tr ? `${horasTexto(tr)} (estimado)` : null, frecuencia: tr ? frecuenciaVisitas(tr) : null };
+    }),
+    carreras_en_mente: sesion.carreras_en_mente.map((c) => ({ id: c, nombre: nombreCarrera(ctx, c) })),
+    presiones: sesion.presiones,
+    notas_activas: ctx.notas.map((n) => ({
+      tipo: n.tipo,
+      id_objeto: n.departamento?.trim() || n.tarjeta_id || n.carrera_id || n.presion || n.eje,
+      objeto: objeto(n),
+      valor: n.valor,
+      resumen: n.resumen,
+      origen: n.origen,
+    })),
+  };
+}
+
+const MAX_HECHOS_TURNO = 30;
+type HechoPermitido = { id: string; atributo: string; entidad: string; texto_corto: string };
+
+/** Hechos permitidos del turno (máx. 30, sección 8): trayectos, datos del foco y de sus carreras, oferta. */
+function hechosPermitidos(ctx: Contexto, extras: Extras): HechoPermitido[] {
+  const { sesion } = ctx;
+  const r: HechoPermitido[] = [];
+  const agregar = (h: HechoPermitido) => !r.some((x) => x.id === h.id) && r.push(h);
+  const prov = sesion.residencia_provincia;
+  const provNombre = prov ? (ctx.geo.provPorCodigo.get(prov)?.nombre ?? prov) : '';
+  const lb = lugaresDeBusqueda(sesion);
+  for (const d of lb) {
+    const tr = ctx.trayectos[d];
+    if (prov && tr) agregar({ id: `tray:${prov}-${d}`, atributo: 'trayecto', entidad: `${provNombre} → ${nombreDep(ctx, d)}`, texto_corto: `${horasTexto(tr)} (estimado)` });
+  }
+  const foco = sesion.fase_actual >= 2 ? focoVigente(ctx.agenda) : null;
+  const { porId, deCarrera } = ctx.base.hechos;
+  const deHecho = (id: string, entidad: string) => {
+    const h = porId.get(id);
+    if (h) agregar({ id: h.id, atributo: h.atributo_clave, entidad, texto_corto: h.texto_corto });
+  };
+  if (foco) {
+    const nombre = nombreCarrera(ctx, foco);
+    for (const d of [extras.datos?.duracion, extras.datos?.despues_de_egresar, extras.datos?.ingreso_egresados]) {
+      for (const id of d?.hecho_ids ?? []) deHecho(id, nombre);
+    }
+    const tarjetas = new Map(ctx.tarjetas.map((x) => [x.id, x]));
+    for (const ta of tarjetasDelFoco(foco, ctx.agenda).slice(0, 6)) for (const h of tarjetas.get(ta.id)?.hechos ?? []) deHecho(h, nombre);
+  }
+  const carreras = unicos([...(foco ? [foco] : []), ...sesion.carreras_en_mente]);
+  for (const c of carreras) for (const h of deCarrera.get(c) ?? []) deHecho(h.id, nombreCarrera(ctx, c));
+  const nombres = Object.fromEntries(ctx.geo.departamentos.map((d) => [d.codigo, d.nombre]));
+  for (const c of carreras) {
+    const cat = ctx.cat.porId.get(c);
+    if (!cat) continue;
+    for (const o of ofertaEnLugares(cat, lb, nombres)) {
+      agregar({
+        id: `oferta:${c}:${o.departamento}`,
+        atributo: 'oferta',
+        entidad: `${cat.nombre} en ${o.nombre}`,
+        texto_corto: `${o.universidades} ${o.universidades === 1 ? 'universidad licenciada' : 'universidades licenciadas'} (SUNEDU)`,
+      });
+    }
+  }
+  return r.slice(0, MAX_HECHOS_TURNO);
+}
+
+/** Entrada del turno (sección 9) y lo que el validador permite. */
+function entradaTurno(ctx: Contexto, extras: Extras, objetivo: Objetivo, texto: string, t: ContextoTextos) {
+  const { sesion, agenda } = ctx;
+  const fase = Math.min(sesion.fase_actual, 3);
+  const alumno = contextoAlumno(ctx, t);
+  const foco = fase >= 2 ? focoVigente(agenda) : null;
+  const tarjetas = new Map(ctx.tarjetas.map((x) => [x.id, x]));
+  const reaccion = (id: string) => ctx.notas.find((n) => n.tipo === 'reaccion' && n.tarjeta_id === id);
+  const hechos = hechosPermitidos(ctx, extras);
+  const entrada = {
+    fase,
+    ...alumno,
+    familias: fase === 1 ? ctx.rankingTest.map((f) => ({ id: f.id, nombre: f.nombre, descripcion: f.descripcion })) : undefined,
+    foco: foco ? { id: foco, nombre: nombreCarrera(ctx, foco), familia: nombreFamilia(ctx, agenda.familiaDeCarrera[foco] ?? null) } : null,
+    tarjetas_foco: foco
+      ? tarjetasDelFoco(foco, agenda)
+          .slice(0, 6)
+          .map((x) => {
+            const fila = tarjetas.get(x.id);
+            const r = reaccion(x.id);
+            return { id: x.id, tipo: x.tipo, titulo: fila?.titulo, texto: fila?.texto, reaccion: r?.valor ?? null, porque: r?.resumen ?? null };
+          })
+      : [],
+    sugeridas: fase === 3 ? (sesion.sugeridas ?? []).map((s) => ({ id: s.carrera_id, nombre: nombreCarrera(ctx, s.carrera_id), razon: s.razon })) : undefined,
+    finalistas: fase === 3 ? finalistasVigentes(agenda).map((c) => nombreCarrera(ctx, c)) : undefined,
+    objetivo_turno: {
+      ...objetivo,
+      etiqueta: etiquetaPendiente(objetivo, t),
+      pregunta_de_referencia: preguntaDe(objetivo, t),
+      nota_esperada: notaEsperada(objetivo),
+    },
+    valores_eje: VALORES_EJE,
+    hechos_permitidos: hechos,
+    historial: ctx.base.mensajes
+      .filter((m) => m.fase === sesion.fase_actual)
+      .slice(-MENSAJES_HISTORIAL)
+      .map((m) => ({ rol: m.rol, texto: m.texto })),
+    mensaje_participante: texto,
+  };
+  const permisos: PermisosTurno = {
+    mensajeParticipante: texto,
+    hechos: Object.fromEntries(hechos.map((h) => [h.id, h.texto_corto])),
+    otrosNumeros: [
+      ...Object.values(ctx.ev.inicial).map(String),
+      ...alumno.ranking.flatMap((f) => [String(f.base), String(f.ajuste), String(f.base + f.ajuste)]),
+      ...alumno.lugares.map((l) => l.horas ?? ''),
+    ],
+    lugares: sesion.lugares_estudio,
+    carrerasEnMente: sesion.carreras_en_mente,
+    presiones: sesion.presiones.filter((p) => p !== 'nada'),
+    tarjetasConReaccion: ctx.notas.filter((n) => n.tipo === 'reaccion' && n.tarjeta_id).map((n) => n.tarjeta_id!),
+  };
+  return { entrada, permisos };
+}
+
+/** Guarda una nota que registró la IA (ya validada). Lo que el alumno corrigió no se pisa. */
+function notaDeIa(ctx: Contexto, n: NotaIa, mensajeId: string, t: ContextoTextos) {
+  const ultima = (f: (x: FilaNota) => boolean) => ctx.notas.filter(f).at(-1) ?? null;
+  const base = { resumen: n.resumen, cita: n.cita, origen: 'ia' as const };
+  const evento = (texto: string) => registrar(ctx, 'sistema', texto);
+  switch (n.tipo) {
+    case 'lugar': {
+      const previa = ultima((x) => x.tipo === 'lugar' && x.departamento?.trim() === n.departamento);
+      if (previa?.origen === 'participante') return;
+      guardarNota(ctx, { ...base, tipo: 'lugar', departamento: n.departamento!, valor: n.valor! }, previa, mensajeId);
+      evento(`Anotado en ${nombreDep(ctx, n.departamento!)}: cómo te sientes con la distancia`);
+      return;
+    }
+    case 'motivo_carrera': {
+      const previa = ultima((x) => x.tipo === 'motivo_carrera' && x.carrera_id === n.carrera_id);
+      if (previa?.origen === 'participante') return;
+      guardarNota(ctx, { ...base, tipo: 'motivo_carrera', carrera_id: n.carrera_id! }, previa, mensajeId);
+      evento(`Anotado: por qué ${nombreCarrera(ctx, n.carrera_id!)}`);
+      return;
+    }
+    case 'presion': {
+      const previa = ultima((x) => x.tipo === 'presion' && x.presion === n.presion);
+      if (previa?.origen === 'participante') return;
+      guardarNota(ctx, { ...base, tipo: 'presion', presion: n.presion! }, previa, mensajeId);
+      evento(`Anotado en «Lo que te presiona»: ${(ETIQUETA_PRESION[n.presion!] ?? n.presion!).toLocaleLowerCase('es')}`);
+      return;
+    }
+    case 'porque': {
+      // El porqué es una versión nueva de la nota reaccion, con el mismo valor.
+      const previa = ultima((x) => x.tipo === 'reaccion' && x.tarjeta_id === n.tarjeta_id);
+      if (!previa || previa.origen === 'participante') return;
+      guardarNota(ctx, { ...base, tipo: 'reaccion', tarjeta_id: previa.tarjeta_id, carrera_id: previa.carrera_id, valor: previa.valor }, previa, mensajeId);
+      evento(`Anotado tu porqué de «${t.tarjetas[n.tarjeta_id!] ?? ''}»`);
+      return;
+    }
+    case 'eje': {
+      const previa = ultima((x) => x.tipo === 'eje' && x.eje === n.eje);
+      if (previa?.origen === 'participante') return;
+      guardarNota(ctx, { ...base, tipo: 'eje', eje: n.eje!, valor: n.valor! }, previa, mensajeId);
+      evento(`Anotado en «Lo que te importa»: ${NOMBRE_EJE[n.eje as Eje].toLocaleLowerCase('es')}`);
+      return;
+    }
+  }
+}
+
+const SIN_IA = 'Por ahora no puedo leer mensajes escritos. Sigamos con las respuestas sugeridas y los controles del centro.';
+const SIN_LLAMADAS = 'Ya conversamos bastante por escrito. Desde aquí seguimos con las respuestas sugeridas y los controles del centro.';
+const IA_FALLO = 'Perdona, ahora no pude responderte bien. Sigamos por aquí:';
+
+/** Un mensaje escrito en el chat: la IA responde y registra notas; sin IA, texto de respaldo. */
+async function turno(ctx: Contexto, extras: Extras, texto: string, ef: Efectos) {
+  const objetivo = siguientePendiente(ctx.agenda);
+  const msg = registrar(ctx, 'participante', texto, { objetivo_turno: objetivo });
+  const ia = estadoIa(ctx.sesion);
+  if (!ia.disponible) {
+    ef.mensajesIa.push(iaConfigurada() ? SIN_LLAMADAS : SIN_IA);
+    ef.preguntarDeNuevo = true;
+    return;
+  }
+  const t = contextoTextos(ctx, extras);
+  const { entrada, permisos } = entradaTurno(ctx, extras, objetivo, texto, t);
+  let descartadas: unknown[] = [];
+  const r = await pedirIa<SalidaTurno>(sistemaTurno(ctx.sesion.fase_actual), entrada, ESQUEMA_TURNO, (json) => {
+    const v = validarTurno(json, permisos);
+    descartadas = v.descartadas;
+    return { fallos: v.fallos, valor: v.salida };
+  });
+  ctx.lote.llamadas_ia += r.llamadas;
+  const auditoria = { respuesta_json: r.json, validacion: { ...r.validacion, notas_descartadas: descartadas } };
+  if (!r.valor) {
+    registrar(ctx, 'ia', IA_FALLO, { objetivo_turno: objetivo, ...auditoria });
+    ef.preguntarDeNuevo = true;
+    return;
+  }
+  if (r.valor.alerta_bienestar) {
+    registrar(ctx, 'ia', MENSAJE_BIENESTAR, { objetivo_turno: objetivo, ...auditoria });
+    return;
+  }
+  registrar(ctx, 'ia', r.valor.mensaje, { objetivo_turno: objetivo, hechos_usados: r.valor.hechos_usados, ...auditoria });
+  ef.iaPregunto = r.valor.mensaje.includes('?');
+  for (const n of r.valor.notas) notaDeIa(ctx, n, msg, t);
+}
+
+/**
+ * Las 2–3 carreras que Rumbo sugiere al entrar a la fase 3: la IA elige entre las candidatas
+ * con lo que el alumno dijo; sin IA (o si no pasa el validador), la regla.
+ */
+async function elegirSugeridas(ctx: Contexto, extras: Extras): Promise<{ sugeridas: CarreraSugerida[]; auditoria?: Auditoria }> {
+  const candidatas = candidatasDe(ctx);
+  if (!candidatas.length) return { sugeridas: [] };
+  if (!estadoIa(ctx.sesion).disponible) return { sugeridas: sugerirPorRegla(candidatas) };
+  const entrada = {
+    ...contextoAlumno(ctx, contextoTextos(ctx, extras)),
+    carreras_revisadas: focosFase2(ctx.agenda).map((c) => nombreCarrera(ctx, c)),
+    candidatas: candidatas.map((c) => ({ id: c.id, nombre: c.nombre, familia: c.familia, donde: c.oferta.map((o) => o.nombre), tiene_tarjetas: c.tarjetas > 0 })),
+  };
+  const ids = candidatas.map((c) => c.id);
+  const r = await pedirIa<CarreraSugerida[]>(SISTEMA_SUGERIR, entrada, ESQUEMA_SUGERIR, (json) => {
+    const v = validarSugerencias(json, ids);
+    return { fallos: v.fallos, valor: v.fallos.length ? null : v.sugeridas };
+  });
+  ctx.lote.llamadas_ia += r.llamadas;
+  return { sugeridas: r.valor ?? sugerirPorRegla(candidatas), auditoria: { respuesta_json: r.json, validacion: r.validacion } };
 }
 
 const faltanError = (mensaje: string, a: Avance, t: ContextoTextos) => new ErrorGuia(400, mensaje, { faltan: vistaAvance(a, t).faltan });
@@ -1434,14 +1753,13 @@ async function aplicar(ctx: Contexto, extras: Extras, a: Accion, ef: Efectos): P
         // Las sugeridas se calculan una sola vez, la primera vez que entra a la fase 3.
         let sugeridas = sesion.sugeridas;
         if (sugeridas === null) {
-          sugeridas = await elegirSugeridas(ctx, ef);
+          const elegidas = await elegirSugeridas(ctx, extras);
+          sugeridas = elegidas.sugeridas;
           const nombres = sugeridas.map((s) => nombreCarrera(ctx, s.carrera_id));
-          ef.mensajesIa.push(
-            sugeridas.length
-              ? `Con lo que me contaste, te propongo mirar ${nombres.length === 1 ? 'una carrera' : `${nombres.length} carreras`} que no tenías en tu lista. Revisa cada una igual que las tuyas.`
-              : 'Busqué otras carreras de tus familias más afines en tus lugares y no encontré ninguna más. Elige cuáles quieres poner en la balanza.',
-            ...sugeridas.map((s, i) => `${nombres[i]}: ${s.razon}`),
-          );
+          const intro = sugeridas.length
+            ? `Con lo que me contaste, te propongo mirar ${nombres.length === 1 ? 'una carrera' : `${nombres.length} carreras`} que no tenías en tu lista. Revisa cada una igual que las tuyas.`
+            : 'Busqué otras carreras de tus familias más afines en tus lugares y no encontré ninguna más. Elige cuáles quieres poner en la balanza.';
+          ef.mensajesIa.push({ texto: intro, ...elegidas.auditoria }, ...sugeridas.map((s, i) => `${nombres[i]}: ${s.razon}`));
         }
         actualizarSesion(ctx, { fase_actual: 3, fase_max: Math.max(sesion.fase_max, 3), sugeridas });
         evento('Pasaste a la fase 3 · Abre y elige', 3);
@@ -1451,6 +1769,9 @@ async function aplicar(ctx: Contexto, extras: Extras, a: Accion, ef: Efectos): P
       }
       return;
     }
+    case 'texto':
+      await turno(ctx, extras, a.texto, ef);
+      return;
     case 'finalista': {
       if (sesion.fase_actual < 3) throw new ErrorGuia(400, 'La balanza se arma en la fase 3 · Abre y elige.');
       if (!candidatasFinalistas(agenda).includes(a.carrera_id)) {

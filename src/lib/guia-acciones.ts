@@ -21,7 +21,11 @@ export type Accion =
   | { tipo: "ir_fase"; fase: 1 | 2 | 3 }
   /** Fase 3: pone (valor true) o quita una carrera de la balanza. */
   | { tipo: "finalista"; carrera_id: string; valor: boolean }
+  /** Mensaje escrito en el chat: lo responde la IA (sección 9) o, sin IA, un texto de respaldo. */
+  | { tipo: "texto"; texto: string }
   | { tipo: "terminar" };
+
+export const MAX_TEXTO = 600;
 
 export const TIPOS_ACCION = [
   "residencia",
@@ -38,6 +42,7 @@ export const TIPOS_ACCION = [
   "sugerencia",
   "ir_fase",
   "finalista",
+  "texto",
   "terminar",
 ] as const satisfies readonly Accion["tipo"][];
 
@@ -115,6 +120,13 @@ export function validarAccion(cuerpo: unknown): Resultado {
       if (!esUuid(b.carrera_id)) return { error: "Elige una carrera válida." };
       if (typeof b.valor !== "boolean") return { error: "Indica si la pones o la quitas de tu balanza." };
       return ok({ tipo: "finalista", carrera_id: b.carrera_id, valor: b.valor });
+    case "texto": {
+      if (typeof b.texto !== "string") return { error: "Escribe tu mensaje." };
+      const texto = b.texto.replace(/\s+/g, " ").trim();
+      if (!texto) return { error: "Escribe tu mensaje." };
+      if (texto.length > MAX_TEXTO) return { error: `Tu mensaje puede tener hasta ${MAX_TEXTO} caracteres.` };
+      return ok({ tipo: "texto", texto });
+    }
     case "terminar":
       return ok({ tipo: "terminar" });
     default:
