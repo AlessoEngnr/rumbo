@@ -79,6 +79,7 @@ const FASES: Record<number, string> = {
   2: "Fase 2 · Conoce la realidad: cómo es estudiar y trabajar en cada carrera de su lista, con tarjetas «Lo duro» y «Lo que engancha» y datos verificados.",
   3: "Fase 3 · Abre y elige: revisa carreras que no había considerado (sugeridas por ti con su contexto) y elige entre 2 y 5 para comparar en la balanza.",
   4: "Fase 4 · Pon en la balanza: compara sus finalistas lado a lado (balanza), marca lo que más le importa (prioridades) y elige una primera opción y un plan B. Ayúdale a ver lo que gana y lo que deja con cada una, apoyado en los datos de la balanza y en lo que dijo; nunca le digas cuál elegir.",
+  5: "Fase 5 · Tu plan: con su primera opción y su plan B (plan), elige en qué universidad postularía y escribe su primer paso. Ayúdale a concretar pasos realistas con los datos del plan (pública o privada, pensión, formas de ingreso, distancia) y a saber qué preguntar en la universidad; si no hay dato verificado, dile que lo confirme en la web o en la oficina de admisión. No inventes fechas, requisitos ni montos.",
 };
 
 export function sistemaTurno(fase: number): string {
@@ -121,7 +122,7 @@ Reglas:
 12. Las reacciones a las tarjetas y los cambios de lugares o carreras los hace el alumno con los
     botones de la pantalla: si quiere hacerlo, dile dónde, no digas que ya lo hiciste.
 13. Sin enlaces ni direcciones web. Máximo ${MAX_MENSAJE_IA} caracteres.
-FASE: ${FASES[fase] ?? FASES[4]}`;
+FASE: ${FASES[fase] ?? FASES[5]}`;
 }
 
 export const SISTEMA_SUGERIR = `Eres Rumbo, un orientador vocacional para escolares y universitarios del Perú.

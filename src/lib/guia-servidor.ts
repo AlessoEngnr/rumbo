@@ -1646,7 +1646,7 @@ function hechosPermitidos(ctx: Contexto, extras: Extras): HechoPermitido[] {
 /** Entrada del turno (sección 9) y lo que el validador permite. */
 function entradaTurno(ctx: Contexto, extras: Extras, objetivo: Objetivo, texto: string, t: ContextoTextos) {
   const { sesion, agenda } = ctx;
-  const fase = Math.min(sesion.fase_actual, 4);
+  const fase = Math.min(sesion.fase_actual, 5);
   const alumno = contextoAlumno(ctx, t);
   const foco = fase >= 2 && fase <= 3 ? focoVigente(agenda) : null;
   const tarjetas = new Map(ctx.tarjetas.map((x) => [x.id, x]));
@@ -1655,6 +1655,27 @@ function entradaTurno(ctx: Contexto, extras: Extras, objetivo: Objetivo, texto: 
   const eleccion = eleccionVigente(agenda);
   const planB = planBVigente(agenda);
   const filas = fase === 4 ? balanzaDe(ctx).filas : [];
+  const planCalc = fase === 5 ? planDe(ctx) : null;
+  const plan = planCalc
+    ? {
+        opciones: planCalc.opciones.map((o) => ({
+          rol: o.rol === 'primera' ? 'primera opción' : 'plan B',
+          carrera: o.carrera.nombre,
+          universidad_elegida: o.ofertas.find((x) => x.oferta_id === o.elegida)?.universidad ?? null,
+          universidades: o.ofertas.map((x) => ({
+            nombre: x.universidad,
+            gestion: x.gestion === "publica" ? "pública" : "privada",
+            lugar: x.departamento_nombre,
+            duracion: x.duracion ?? "Sin dato verificado",
+            pension: x.pension ?? (x.gestion === "publica" ? "Pública: enseñanza gratuita por ley" : "Sin dato verificado"),
+            admision: x.admision ?? "Sin dato verificado",
+            viaje: x.trayecto ? x.trayecto.horas_texto + " (estimado)" : null,
+          })),
+        })),
+        pasos: planCalc.pasos.map((x) => x.texto),
+        primer_paso: sesion.primer_paso,
+      }
+    : undefined;
   const textoDato = (d: DatoClave | null) => (d ? `${d.texto} (${d.fuente})` : 'Sin dato verificado');
   const balanza =
     fase === 4
@@ -1698,6 +1719,7 @@ function entradaTurno(ctx: Contexto, extras: Extras, objetivo: Objetivo, texto: 
     sugeridas: fase === 3 ? (sesion.sugeridas ?? []).map((s) => ({ id: s.carrera_id, nombre: nombreCarrera(ctx, s.carrera_id), razon: s.razon })) : undefined,
     finalistas: fase === 3 ? finalistasVigentes(agenda).map((c) => nombreCarrera(ctx, c)) : undefined,
     balanza,
+    plan,
     objetivo_turno: {
       ...objetivo,
       etiqueta: etiquetaPendiente(objetivo, t),
@@ -1719,6 +1741,8 @@ function entradaTurno(ctx: Contexto, extras: Extras, objetivo: Objetivo, texto: 
       ...Object.values(ctx.ev.inicial).map(String),
       ...alumno.ranking.flatMap((f) => [String(f.base), String(f.ajuste), String(f.base + f.ajuste)]),
       ...alumno.lugares.map((l) => l.horas ?? ''),
+      // Fase 5: lo que muestra el plan.
+      ...(planCalc ? [...planCalc.pasos.map((x) => x.texto), ...planCalc.opciones.flatMap((o) => o.ofertas.flatMap((x) => [x.duracion ?? "", x.pension ?? "", x.trayecto?.horas_texto ?? ""]))] : []),
       // Fase 4: lo que muestra la balanza (rangos armados con varios hechos, puestos y conteos).
       ...filas.flatMap((f) => [
         ...Object.values(f.datos).map((d) => d?.texto ?? ''),
