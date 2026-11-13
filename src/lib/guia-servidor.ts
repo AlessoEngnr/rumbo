@@ -1592,6 +1592,8 @@ function contextoAlumno(ctx: Contexto, t: ContextoTextos) {
 }
 
 const MAX_HECHOS_TURNO = 30;
+/** Fase 5: universidades por opción que ve la IA en cada turno. */
+const MAX_UNIVERSIDADES_IA = 5;
 type HechoPermitido = { id: string; atributo: string; entidad: string; texto_corto: string };
 
 /** Hechos permitidos del turno (máx. 30, sección 8): trayectos, datos del foco y de sus carreras, oferta. */
@@ -1662,15 +1664,19 @@ function entradaTurno(ctx: Contexto, extras: Extras, objetivo: Objetivo, texto: 
           rol: o.rol === 'primera' ? 'primera opción' : 'plan B',
           carrera: o.carrera.nombre,
           universidad_elegida: o.ofertas.find((x) => x.oferta_id === o.elegida)?.universidad ?? null,
-          universidades: o.ofertas.map((x) => ({
-            nombre: x.universidad,
-            gestion: x.gestion === "publica" ? "pública" : "privada",
-            lugar: x.departamento_nombre,
-            duracion: x.duracion ?? "Sin dato verificado",
-            pension: x.pension ?? (x.gestion === "publica" ? "Pública: enseñanza gratuita por ley" : "Sin dato verificado"),
-            admision: x.admision ?? "Sin dato verificado",
-            viaje: x.trayecto ? x.trayecto.horas_texto + " (estimado)" : null,
-          })),
+          // La elegida y hasta 4 más: con todas (a veces 20 o más), la entrada pasa el timeout de la IA.
+          total_universidades: o.ofertas.length,
+          universidades: [...o.ofertas.filter((x) => x.oferta_id === o.elegida), ...o.ofertas.filter((x) => x.oferta_id !== o.elegida)]
+            .slice(0, MAX_UNIVERSIDADES_IA)
+            .map((x) => ({
+              nombre: x.universidad,
+              gestion: x.gestion === 'publica' ? 'pública' : 'privada',
+              lugar: x.departamento_nombre,
+              duracion: x.duracion ?? 'Sin dato verificado',
+              pension: x.pension ?? (x.gestion === 'publica' ? 'Pública: enseñanza gratuita por ley' : 'Sin dato verificado'),
+              admision: x.admision ?? 'Sin dato verificado',
+              viaje: x.trayecto ? `${x.trayecto.horas_texto} (estimado)` : null,
+            })),
         })),
         pasos: planCalc.pasos.map((x) => x.texto),
         primer_paso: sesion.primer_paso,
@@ -1742,7 +1748,12 @@ function entradaTurno(ctx: Contexto, extras: Extras, objetivo: Objetivo, texto: 
       ...alumno.ranking.flatMap((f) => [String(f.base), String(f.ajuste), String(f.base + f.ajuste)]),
       ...alumno.lugares.map((l) => l.horas ?? ''),
       // Fase 5: lo que muestra el plan.
-      ...(planCalc ? [...planCalc.pasos.map((x) => x.texto), ...planCalc.opciones.flatMap((o) => o.ofertas.flatMap((x) => [x.duracion ?? "", x.pension ?? "", x.trayecto?.horas_texto ?? ""]))] : []),
+      ...(planCalc
+        ? [
+            ...planCalc.pasos.map((x) => x.texto),
+            ...planCalc.opciones.flatMap((o) => [String(o.ofertas.length), ...o.ofertas.flatMap((x) => [x.duracion ?? '', x.pension ?? '', x.trayecto?.horas_texto ?? ''])]),
+          ]
+        : []),
       // Fase 4: lo que muestra la balanza (rangos armados con varios hechos, puestos y conteos).
       ...filas.flatMap((f) => [
         ...Object.values(f.datos).map((d) => d?.texto ?? ''),
