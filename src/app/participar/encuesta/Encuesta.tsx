@@ -27,6 +27,7 @@ type Estado =
   | { fase: "cargando" }
   | { fase: "error-carga"; mensaje: string }
   | { fase: "sin-perfil" }
+  | { fase: "sin-guia" }
   | { fase: "cerrada" } // excluida por el evaluador
   | { fase: "formulario" }
   | { fase: "terminada"; codigo: string };
@@ -54,6 +55,7 @@ async function pedirEstado(id: string): Promise<Estado> {
   if (e.estado === "completa") return { fase: "terminada", codigo: e.codigo };
   if (e.estado === "excluida") return { fase: "cerrada" };
   if (!e.perfil_inicial) return { fase: "sin-perfil" };
+  if (!e.guia_terminada) return { fase: "sin-guia" };
   return { fase: "formulario" };
 }
 
@@ -202,6 +204,16 @@ export default function Encuesta() {
         texto="La encuesta se responde al final, después de ver tu perfil."
         href="/participar/test"
         accion="Ir al mini test"
+      />
+    );
+  }
+  if (estado.fase === "sin-guia") {
+    return (
+      <Aviso
+        titulo="Primero termina tu guía"
+        texto="La encuesta se responde al final, cuando termines las 5 fases de la guía con Rumbo."
+        href="/participar/guia"
+        accion="Ir a la guía"
       />
     );
   }

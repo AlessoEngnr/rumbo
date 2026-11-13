@@ -37,6 +37,8 @@ export type EstadoEncuesta = {
   estado: "en_curso" | "completa" | "excluida";
   /** El test ya está terminado (ini_* guardado). */
   perfil_inicial: boolean;
+  /** La guía ya está terminada (guia_sesion.terminada_at): recién entonces se responde la encuesta. */
+  guia_terminada: boolean;
 };
 
 export const borradorVacio = (): Borrador => ({ sus: Array(TOTAL_SUS).fill(null), utilidad: null });

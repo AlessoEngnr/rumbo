@@ -28,8 +28,13 @@ async function leer(id: string) {
   const p = Array.isArray(data.participante) ? data.participante[0] : data.participante;
   const completo = DIMENSIONES.every((d) => data[columnaIni(d)] !== null);
   const inicial = completo ? (Object.fromEntries(DIMENSIONES.map((d) => [d, data[columnaIni(d)]])) as Perfil) : null;
-  return { estado: data.estado, codigo: p?.codigo ?? '', inicial };
+  // La encuesta se responde al terminar la guía (docs/guia-ia.md §1).
+  const guia = await db.from('guia_sesion').select('terminada_at').eq('evaluacion_id', id).maybeSingle<{ terminada_at: string | null }>();
+  if (guia.error) throw new Error(guia.error.message);
+  return { estado: data.estado, codigo: p?.codigo ?? '', inicial, guiaTerminada: !!guia.data?.terminada_at };
 }
+
+const ERROR_SIN_GUIA = 'Primero termina tu guía: la encuesta se responde al final.';
 
 // GET /api/encuesta?evaluacion=<id> → EstadoEncuesta: si ya terminó y su código anónimo.
 export async function GET(request: Request) {
@@ -38,7 +43,7 @@ export async function GET(request: Request) {
   try {
     const ev = await leer(id);
     if (!ev) return Response.json({ error: ERROR_NO_EXISTE }, { status: 404 });
-    const cuerpo: EstadoEncuesta = { codigo: ev.codigo, estado: ev.estado, perfil_inicial: ev.inicial !== null };
+    const cuerpo: EstadoEncuesta = { codigo: ev.codigo, estado: ev.estado, perfil_inicial: ev.inicial !== null, guia_terminada: ev.guiaTerminada };
     return Response.json(cuerpo);
   } catch (e) {
     console.error('GET /api/encuesta', e);
@@ -71,6 +76,7 @@ export async function POST(request: Request) {
     const cerrada = errorSiNoEnCurso(ev.estado);
     if (cerrada) return Response.json({ error: cerrada }, { status: 409 });
     if (!ev.inicial) return Response.json({ error: ERROR_SIN_PERFIL }, { status: 409 });
+    if (!ev.guiaTerminada) return Response.json({ error: ERROR_SIN_GUIA, paso: 'guia' }, { status: 409 });
 
     const famRes = await db.from('familia_carrera').select('id, nombre, orden, peso_r, peso_i, peso_a, peso_s, peso_e, peso_c');
     if (famRes.error) throw new Error(famRes.error.message);
