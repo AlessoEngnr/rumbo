@@ -2,7 +2,7 @@
 
 Este documento es la fuente de verdad de la guía. Claude Code debe leerlo completo antes de cada historia de la guía. Si algo de aquí choca con las migraciones existentes, **mandan las migraciones**: adapta nombres y tipos, no inventes columnas en tablas que ya existen y avisa en el resumen.
 
-Prototipo de referencia: `docs/prototipo/rumbo-guia-prototipo.html` (v3). **Alcance actual: fases 1 a 4 y el chat escrito con IA.** La fase 5 (Tu plan) y el informe final están por definir; mientras tanto, la guía termina con un cierre provisional después de la fase 4 (sección 12).
+Prototipo de referencia: `docs/prototipo/rumbo-guia-prototipo.html` (v3). **Alcance actual (MVP): las 5 fases, el chat escrito con IA y la encuesta SUS al terminar.** El informe final escrito por la IA queda fuera del MVP; la guía termina con el cierre de la sección 12. Cómo actualizar los datos: `docs/ACTUALIZAR-DATOS.md`.
 
 ---
 
@@ -169,7 +169,28 @@ Un criterio solo destaca a una carrera si al menos dos tienen dato y no todas va
 
 **Datos que usa (hechos de `data/hechos.csv`, ver `data/plantillas/README.md`):** `duracion_anios`, `pension_ciclo` y `modalidades_admision` por **oferta** (carrera en una universidad) e `ingreso_egresados` por **carrera**. Hoy solo hay `duracion_anios` (108) y `modalidades_admision` (17); `pension_ciclo` e `ingreso_egresados` están vacíos, así que esas filas dirán «Sin dato verificado» hasta que el equipo los cargue.
 
-**Para terminar (cierre provisional):** las fases 1 a 3 completas y los pendientes de la fase 4.
+**Para avanzar a la fase 5:** las fases 1 a 3 completas y los pendientes de la fase 4.
+
+---
+
+## 4d. Fase 5 · Tu plan
+
+Sirve para que el alumno salga con algo concreto: dónde postular y qué hacer primero.
+
+**Lienzo:**
+1. **«Dónde postular a {carrera}»**, una tarjeta para su primera opción y otra para su plan B: las universidades que la ofrecen en sus lugares de búsqueda (`v_catalogo`, una por universidad y departamento; si hay varios locales, el que tiene hechos), con gestión (pública o privada), lugar, viaje estimado, duración, pensión y admisión (hechos vigentes de esa oferta o «Sin dato verificado»; en las públicas, «la enseñanza es gratuita por ley») y el enlace oficial. Botón «Elegir».
+2. **«Tus próximos pasos»** (`pasosDelPlan` en `src/lib/guia-plan.ts`, hasta 6): revisar admisión en la web de la universidad elegida (con sus formas de ingreso si están verificadas), el costo (gratuidad si es pública; pensión verificada o pedir la escala si es privada), financiamiento en PRONABEC (siempre; más directo si marcó la presión «dinero»), mudanza si queda a más de 4 h o sin carretera, conversar con su familia si marcó esa presión, y su plan B.
+3. **«Tu primer paso»**: lo escribe o elige una sugerencia (revisar la web de admisión, conversar con su familia, averiguar becas). Se puede cambiar.
+
+**Agenda:** `universidad` (solo si su primera opción se ofrece en sus lugares) → `primer_paso` → `listo5`. La universidad del plan B es opcional.
+
+**Datos (migración 0007):** `guia_sesion.universidad`, `universidad_b` (oferta) y `primer_paso` (máx. 160). Cambiar la primera opción o el plan B en la fase 4 libera su universidad.
+
+**Acciones:** `universidad {rol: 'primera'|'plan_b', oferta_id}` (solo ofertas de esa carrera en sus lugares) y `primer_paso {texto}`.
+
+**IA en la fase 5:** la entrada trae `plan` (por opción, la universidad elegida y hasta 4 más con sus datos, el total, los pasos y el primer paso). Con todas las universidades la entrada pasaba el timeout. Rumbo ayuda a concretar pasos y qué preguntar en la universidad, sin inventar fechas, requisitos ni montos.
+
+**Para terminar:** las fases 1 a 4 completas y los pendientes de la fase 5. Luego, la encuesta SUS (`/participar/encuesta`), que exige la guía terminada (409 `paso: 'guia'` si no).
 
 ---
 
@@ -178,7 +199,7 @@ Un criterio solo destaca a una carrera si al menos dos tienen dato y no todas va
 - **≥1280 px:** izquierda «Lo que sé de ti» (300 px), centro con barra de pasos sticky y lienzo, derecha chat (380 px).
 - **900–1279 px:** centro + chat; la izquierda como panel deslizable.
 - **<900 px (probar a 360):** pestañas abajo Chat · Fase · Sobre ti.
-- **Barra de pasos:** mientras la fase 5 no esté definida, muestra **1 Punto de partida · 2 Conoce la realidad · 3 Abre y elige · 4 Pon en la balanza · Cierre**. El prototipo las muestra como «por definir» solo como referencia.
+- **Barra de pasos:** **1 Punto de partida · 2 Conoce la realidad · 3 Abre y elige · 4 Pon en la balanza · 5 Tu plan · Cierre**. El prototipo las muestra como «por definir» solo como referencia.
 
 **«Lo que sé de ti», en orden:** Tu ranking (top 4 con delta) · Tu test · **Dónde vives y estudiarías** (residencia y cada lugar con horas y nota `lugar`) · Lo que te importa (x/6) · Lo que te presiona · Por qué estas carreras · Tus reacciones.
 
@@ -290,6 +311,7 @@ guia_sesion
   finalistas jsonb default '[]',              -- migración 0005: [carrera_id], máx. 5
   prioridades text[] default '{}',            -- migración 0006: criterios, máx. 3, en orden
   eleccion → carrera null, plan_b → carrera null   -- migración 0006: distintas
+  universidad → oferta null, universidad_b → oferta null, primer_paso text null   -- migración 0007
 
 mensaje_guia
   id, evaluacion_id, fase smallint, rol check in ('ia','participante','sistema'),
@@ -453,7 +475,7 @@ Todas verifican el participante de la sesión, usan `errorSiNoEnCurso` (409), va
 | `GET /api/guia/estado` | Crea `guia_sesion` si no existe y devuelve fase, perfil, ranking, residencia, lugares con trayecto y frecuencia, notas activas, carreras, presiones, focos con progreso, lienzo, pendientes, siguiente pendiente, mensajes y sugerencias |
 | `GET /api/guia/geo` | Departamentos y provincias para los selects |
 | `GET /api/guia/carreras?q=` | Buscador nacional (normaliza minúsculas y tildes; máx. 8; con la oferta en los lugares del alumno) |
-| `POST /api/guia/accion` `{tipo, …}` | `residencia {provincia}`, `agregar_lugar {departamento}` (máx. 3), `quitar_lugar`, `lugares_no_sabe`, `agregar_carrera {carrera_id}` (máx. 4), `quitar_carrera`, `no_sabe_carreras`, `presiones {lista}`, `cambiar_foco`, `reaccion {tarjeta_id, valor}`, `editar_nota {nota_id, resumen?, valor?}`, `sugerencia {id, para}`, `ir_fase {fase}` (1 a 4), `finalista {carrera_id, valor}`, `prioridades {lista}`, `elegir {carrera_id, rol}`, `porque_eleccion {resumen}`, `texto {texto}` (turno con IA, máx. 600 caracteres) y `terminar` |
+| `POST /api/guia/accion` `{tipo, …}` | `residencia {provincia}`, `agregar_lugar {departamento}` (máx. 3), `quitar_lugar`, `lugares_no_sabe`, `agregar_carrera {carrera_id}` (máx. 4), `quitar_carrera`, `no_sabe_carreras`, `presiones {lista}`, `cambiar_foco`, `reaccion {tarjeta_id, valor}`, `editar_nota {nota_id, resumen?, valor?}`, `sugerencia {id, para}`, `ir_fase {fase}` (1 a 5), `finalista {carrera_id, valor}`, `prioridades {lista}`, `elegir {carrera_id, rol}`, `porque_eleccion {resumen}`, `universidad {rol, oferta_id}`, `primer_paso {texto}`, `texto {texto}` (turno con IA, máx. 600 caracteres) y `terminar` |
 
 - El turno con IA va por la misma ruta (acción `texto`), no por `/api/guia/turno`: así comparte la cola del cliente, los eventos de ranking y la pregunta del siguiente pendiente.
 - Cada acción deja un `mensaje_guia` de rol `sistema` con el texto del evento.
@@ -463,9 +485,9 @@ Todas verifican el participante de la sesión, usan `errorSiNoEnCurso` (409), va
 
 ---
 
-## 12. Cierre provisional (mientras no exista la fase 5)
+## 12. Cierre
 
-Al completar la fase 4, el botón **«Terminar la guía»** muestra un resumen y luego lleva a la encuesta. Al texto de cada caso se le agrega «Pusiste en la balanza {finalistas}; tu primera opción es {primera} y tu plan B, {plan B}.»:
+Al completar la fase 5, el botón **«Terminar la guía»** muestra un resumen y luego lleva a la encuesta SUS. Al texto de cada caso se le agrega «Pusiste en la balanza {finalistas}; tu primera opción es {primera} y tu plan B, {plan B}. Postularías a {primera} en {universidad}. Tu primer paso: {primer paso}.»:
 - **Preuniversitario:** «Empezaste con {carreras en mente}. Tu test apuntaba a {familia 1 del test}. Después de conocer la realidad, tus familias más afines son {top 3 final}.»
 - **Universitario, su carrera actual está en el top 3 final:** «Tu carrera, {carrera}, está entre tus familias más afines: lo que te gusta hacer encaja con lo que estudias.»
 - **Universitario, no está:** «Tu carrera no salió entre tus primeras familias. Esto es solo una evaluación de intereses, no un juicio sobre tu carrera ni sobre cómo te irá. Si te dio curiosidad, puedes investigar más por tu cuenta. Te dejamos tus resultados.»
@@ -511,8 +533,8 @@ T001,sal,Medicina Humana,duro,Un año lejos de casa,"Al titularte haces el SERUM
 
 ## 14. Fuera de alcance por ahora
 
-- **Fase 5 · Tu plan** (universidades de su primera opción y su plan B, admisión, financiamiento y próximos pasos): por definir. Necesita datos que hoy no hay: `programa_financiamiento` está vacía y faltan los requisitos de cada programa (ver la propuesta de abajo).
-- **Propuesta para el financiamiento (fase 5).** Fuentes: las bases oficiales de cada convocatoria de PRONABEC (becas y créditos del Estado) y las páginas de becas de cada universidad; se revisan cada año, porque requisitos, fechas y universidades elegibles cambian. Estructura, con lo que ya existe en la migración 0003:
+- **Becas y créditos con datos propios en la fase 5:** el MVP solo remite a PRONABEC. `programa_financiamiento` está vacía y faltan los requisitos de cada programa (ver la propuesta de abajo).
+- **Propuesta para el financiamiento (después del MVP).** Fuentes: las bases oficiales de cada convocatoria de PRONABEC (becas y créditos del Estado) y las páginas de becas de cada universidad; se revisan cada año, porque requisitos, fechas y universidades elegibles cambian. Estructura, con lo que ya existe en la migración 0003:
   - `programa_financiamiento`: un programa por fila (clave, nombre, entidad, tipo `beca`/`credito`/`beca_institucional`, universidad si es institucional, URL oficial).
   - Requisitos y beneficios como **hechos** del programa (`hecho.programa_id`, con fuente, URL y `vence_el`), con atributos nuevos: `requisito_grupo` (pre, uni), `requisito_edad_max`, `requisito_colegio` (público…), `requisito_condicion` (socioeconómica, texto), `requisito_rendimiento` (texto), `cobertura` (texto), `fechas_convocatoria` (rango de fechas).
   - Una tabla nueva de **elegibilidad** (programa × institución y, si aplica, carrera) para saber si su primera opción entra.
