@@ -74,7 +74,10 @@ test("validarAccion: forma del cuerpo", () => {
   assert.match(validarAccion({ ...base, tipo: "editar_nota", nota_id: UUID, resumen: "x".repeat(161) }).error, /160/);
   assert.match(validarAccion({ ...base, tipo: "editar_nota", nota_id: UUID, resumen: "   " }).error, /vacío/);
   assert.match(validarAccion({ ...base, tipo: "editar_nota", nota_id: UUID }).error, /texto o el valor/);
-  assert.match(validarAccion({ ...base, tipo: "ir_fase", fase: 5 }).error, /fases 1 a 4/);
+  assert.match(validarAccion({ ...base, tipo: "ir_fase", fase: 6 }).error, /fases 1 a 5/);
+  assert.deepEqual(validarAccion({ ...base, tipo: "universidad", rol: "primera", oferta_id: base.evaluacion_id }).accion, { tipo: "universidad", rol: "primera", oferta_id: base.evaluacion_id });
+  assert.match(validarAccion({ ...base, tipo: "universidad", rol: "otra", oferta_id: base.evaluacion_id }).error, /plan B/);
+  assert.deepEqual(validarAccion({ ...base, tipo: "primer_paso", texto: " Ir a  la web " }).accion, { tipo: "primer_paso", texto: "Ir a la web" });
   assert.deepEqual(validarAccion({ ...base, tipo: "ir_fase", fase: 4 }).accion, { tipo: "ir_fase", fase: 4 });
   assert.deepEqual(validarAccion({ ...base, tipo: "prioridades", lista: ["costo", "gusto", "costo"] }).accion, { tipo: "prioridades", lista: ["costo", "gusto"] });
   assert.match(validarAccion({ ...base, tipo: "prioridades", lista: ["costo", "gusto", "afinidad", "duracion"] }).error, /hasta 3/);

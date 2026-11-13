@@ -18,7 +18,7 @@ export type Accion =
   | { tipo: "editar_nota"; nota_id: string; resumen?: string; valor?: string }
   /** `para`: clave del pendiente al que responde (claveObjetivo, en estado.siguiente.clave). */
   | { tipo: "sugerencia"; id: string; para: string }
-  | { tipo: "ir_fase"; fase: 1 | 2 | 3 | 4 }
+  | { tipo: "ir_fase"; fase: 1 | 2 | 3 | 4 | 5 }
   /** Fase 3: pone (valor true) o quita una carrera de la balanza. */
   | { tipo: "finalista"; carrera_id: string; valor: boolean }
   /** Mensaje escrito en el chat: lo responde la IA (sección 9) o, sin IA, un texto de respaldo. */
@@ -29,6 +29,10 @@ export type Accion =
   | { tipo: "elegir"; carrera_id: string; rol: "primera" | "plan_b" }
   /** Fase 4: por qué eligió su primera opción, escrito por el alumno. */
   | { tipo: "porque_eleccion"; resumen: string }
+  /** Fase 5: la universidad (oferta) donde postularía su primera opción o su plan B. */
+  | { tipo: "universidad"; rol: "primera" | "plan_b"; oferta_id: string }
+  /** Fase 5: lo que hará primero. */
+  | { tipo: "primer_paso"; texto: string }
   | { tipo: "terminar" };
 
 export const MAX_TEXTO = 600;
@@ -52,6 +56,8 @@ export const TIPOS_ACCION = [
   "prioridades",
   "elegir",
   "porque_eleccion",
+  "universidad",
+  "primer_paso",
   "terminar",
 ] as const satisfies readonly Accion["tipo"][];
 
@@ -123,8 +129,18 @@ export function validarAccion(cuerpo: unknown): Resultado {
       }
       return ok({ tipo: "sugerencia", id: b.id, para: b.para });
     case "ir_fase":
-      if (b.fase !== 1 && b.fase !== 2 && b.fase !== 3 && b.fase !== 4) return { error: "Por ahora la guía solo tiene las fases 1 a 4." };
+      if (b.fase !== 1 && b.fase !== 2 && b.fase !== 3 && b.fase !== 4 && b.fase !== 5) return { error: "La guía tiene las fases 1 a 5." };
       return ok({ tipo: "ir_fase", fase: b.fase });
+    case "universidad":
+      if (b.rol !== "primera" && b.rol !== "plan_b") return { error: "Indica si es para tu primera opción o tu plan B." };
+      if (!esUuid(b.oferta_id)) return { error: "Elige una universidad válida." };
+      return ok({ tipo: "universidad", rol: b.rol, oferta_id: b.oferta_id });
+    case "primer_paso": {
+      const texto = typeof b.texto === "string" ? b.texto.replace(/\s+/g, " ").trim() : "";
+      if (!texto) return { error: "Escribe cuál será tu primer paso." };
+      if (texto.length > MAX_RESUMEN_NOTA) return { error: `Puedes escribir hasta ${MAX_RESUMEN_NOTA} caracteres.` };
+      return ok({ tipo: "primer_paso", texto });
+    }
     case "finalista":
       if (!esUuid(b.carrera_id)) return { error: "Elige una carrera válida." };
       if (typeof b.valor !== "boolean") return { error: "Indica si la pones o la quitas de tu balanza." };

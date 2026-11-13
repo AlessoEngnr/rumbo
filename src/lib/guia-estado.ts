@@ -5,6 +5,7 @@
 import type { Avance, Objetivo } from "./guia-agenda.ts";
 import type { Criterio, Eje, OrigenNota, RolMensaje } from "./guia-tipos.ts";
 import type { Dimension, Perfil } from "./test.ts";
+import type { OfertaPlan, PasoPlan } from "./guia-plan.ts";
 
 // ---------------------------------------------------------------------
 // Oferta por departamento (desde v_oferta_por_departamento)
@@ -240,6 +241,20 @@ export type LienzoFase4 = {
   pendientes: PendienteVista[];
 };
 
+/** Fase 5: una universidad donde postular, con su departamento y el viaje estimado. */
+export type OfertaPlanVista = OfertaPlan & { departamento_nombre: string; trayecto: TrayectoVista | null };
+
+/** Fase 5: su primera opción o su plan B, con las universidades de sus lugares. */
+export type OpcionPlan = { rol: "primera" | "plan_b"; carrera: CarreraVista; ofertas: OfertaPlanVista[]; elegida: string | null };
+
+export type LienzoFase5 = {
+  opciones: OpcionPlan[];
+  /** Próximos pasos (guia-plan.ts). */
+  pasos: PasoPlan[];
+  primer_paso: string | null;
+  pendientes: PendienteVista[];
+};
+
 export type MensajeVista = { id: string; fase: number; rol: RolMensaje; texto: string; created_at: string };
 
 export type AvanceVista = { ok: boolean; faltan: { objetivo: Avance["faltan"][number]; etiqueta: string }[] };
@@ -247,7 +262,7 @@ export type AvanceVista = { ok: boolean; faltan: { objetivo: Avance["faltan"][nu
 export type EstadoGuia = {
   evaluacion_id: string;
   grupo: "pre" | "uni";
-  fase: 1 | 2 | 3 | 4;
+  fase: 1 | 2 | 3 | 4 | 5;
   fase_max: number;
   terminada: boolean;
   perfil: { inicial: Perfil; codigo: [Dimension, Dimension, Dimension]; nombre: string };
@@ -272,13 +287,13 @@ export type EstadoGuia = {
   focos: FocoVista[];
   /** El foco en pantalla (foco_actual si sigue siendo foco de la fase; si no, el primero). */
   foco_actual: string | null;
-  lienzo: { fase1: { familias: FamiliaFase1[] }; fase2: LienzoFase2 | null; fase3: LienzoFase3 | null; fase4: LienzoFase4 | null };
+  lienzo: { fase1: { familias: FamiliaFase1[] }; fase2: LienzoFase2 | null; fase3: LienzoFase3 | null; fase4: LienzoFase4 | null; fase5: LienzoFase5 | null };
   /** Pendientes de la fase en pantalla (en la 2 y la 3, los del foco). */
   pendientes: PendienteVista[];
   /** clave: la del pendiente (claveObjetivo); las sugerencias se envían con ella en `para`. */
   siguiente: { objetivo: Objetivo; clave: string; etiqueta: string; pregunta: string; sugerencias: SugerenciaVista[] };
-  avance: { fase1: AvanceVista; fase2: AvanceVista; fase3: AvanceVista; fase4: AvanceVista };
-  /** Resumen del cierre provisional (sección 12) cuando la fase 4 está completa. */
+  avance: { fase1: AvanceVista; fase2: AvanceVista; fase3: AvanceVista; fase4: AvanceVista; fase5: AvanceVista };
+  /** Resumen del cierre (sección 12) cuando la fase 5 está completa. */
   cierre: { texto: string } | null;
   /** Chat con IA: si se puede escribir y cuántas llamadas quedan (tope por evaluación). */
   ia: { disponible: boolean; restantes: number };

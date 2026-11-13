@@ -22,9 +22,11 @@ import {
   pendientesFase1,
   pendientesFase3,
   pendientesFase4,
+  pendientesFase5,
   pendientesFoco,
   planBVigente,
   todosLosFocos,
+  universidadVigente,
   pideLejania,
   progresoFoco,
   puedeAvanzar,
@@ -68,6 +70,9 @@ import {
   type LienzoFase2,
   type LienzoFase3,
   type LienzoFase4,
+  type LienzoFase5,
+  type OfertaPlanVista,
+  type OpcionPlan,
   type MensajeVista,
   type NotaVista,
   type PendienteVista,
@@ -90,6 +95,7 @@ import {
   type SalidaTurno,
 } from '@/lib/guia-ia';
 import { candidatasSugerencia, sugerirPorRegla, type Candidata } from '@/lib/guia-sugerir';
+import { nombreUniversidad, pasosDelPlan, type PasoPlan } from '@/lib/guia-plan';
 import {
   coincidencias,
   DETALLE_CRITERIO,
@@ -257,6 +263,29 @@ type FamiliaGuia = FamiliaPesos & {
 };
 type Letra = 'r' | 'i' | 'a' | 's' | 'e' | 'c';
 
+/** Fase 5: universidades donde se ofrece cada carrera (v_catalogo), por carrera. */
+type FilaOfertaCatalogo = {
+  oferta_id: string;
+  carrera_id: string;
+  institucion: string;
+  siglas: string | null;
+  gestion: 'publica' | 'privada';
+  web: string | null;
+  enlace_oficial: string | null;
+  modalidad: string | null;
+  departamento: string;
+};
+const leerOfertasCatalogo = enMemoria<Map<string, FilaOfertaCatalogo[]>>(async () => {
+  const filas = await leerEnParalelo<FilaOfertaCatalogo>(
+    'v_catalogo',
+    'oferta_id, carrera_id, institucion, siglas, gestion, web, enlace_oficial, modalidad, departamento',
+    'oferta_id',
+  );
+  const porCarrera = new Map<string, FilaOfertaCatalogo[]>();
+  for (const f of filas) porCarrera.set(f.carrera_id, [...(porCarrera.get(f.carrera_id) ?? []), f]);
+  return porCarrera;
+});
+
 const leerFamilias = enMemoria<FamiliaGuia[]>(async () => {
   const { data, error } = await db
     .from('familia_carrera')
@@ -325,7 +354,7 @@ type HechosGuia = {
   /** Todos los hechos de oferta (duración, pensión y admisión) con su carrera y departamento. */
   deOferta: HechoDeOferta[];
 };
-type HechoDeOferta = { hecho: FilaHecho; carrera_id: string; departamento: string };
+type HechoDeOferta = { hecho: FilaHecho; oferta_id: string; carrera_id: string; departamento: string };
 /** Atributos de oferta que usa la guía (fase 2: duración; fase 4: además pensión y admisión). */
 const ATRIBUTOS_OFERTA = new Set(['duracion_anios', 'pension_ciclo', 'modalidades_admision']);
 
@@ -360,7 +389,7 @@ const leerHechos = enMemoria<HechosGuia>(async () => {
   }
   const deOferta: HechoDeOferta[] = conOferta.flatMap((h) => {
     const o = ofertas.get(h.oferta_id!);
-    return o ? [{ hecho: sinEntidad(h), carrera_id: o.carrera_id, departamento: o.departamento }] : [];
+    return o ? [{ hecho: sinEntidad(h), oferta_id: h.oferta_id!, carrera_id: o.carrera_id, departamento: o.departamento }] : [];
   });
   return {
     porId: new Map(hechos.map((h) => [h.id, sinEntidad(h)])),
@@ -413,6 +442,7 @@ type Base = {
   trayectos: Map<string, Trayecto>;
   tarjetas: FilaTarjeta[];
   hechos: HechosGuia;
+  ofertas: Map<string, FilaOfertaCatalogo[]>;
 };
 
 /**
@@ -421,7 +451,7 @@ type Base = {
  * No revisa el estado (exigirEnCurso).
  */
 async function leerBase(id: string, mensajes: number): Promise<Base> {
-  const [rpc, familias, geo, cat, perfiles, trayectos, tarjetas, hechos] = await Promise.all([
+  const [rpc, familias, geo, cat, perfiles, trayectos, tarjetas, hechos, ofertas] = await Promise.all([
     db.rpc('guia_contexto', { p_evaluacion: id, p_mensajes: mensajes }),
     leerFamilias(),
     leerGeo(),
@@ -430,6 +460,7 @@ async function leerBase(id: string, mensajes: number): Promise<Base> {
     leerTrayectos(),
     leerTarjetas(),
     leerHechos(),
+    leerOfertasCatalogo(),
   ]);
   falla('guia_contexto', rpc.error);
   const r = rpc.data as RespuestaContexto;
@@ -439,6 +470,9 @@ async function leerBase(id: string, mensajes: number): Promise<Base> {
   }
   if (r.sesion && !('prioridades' in r.sesion)) {
     throw new Error('Falta aplicar supabase/migrations/0006_guia_fase4.sql en Supabase (guia_sesion.prioridades no existe).');
+  }
+  if (r.sesion && !('primer_paso' in r.sesion)) {
+    throw new Error('Falta aplicar supabase/migrations/0007_guia_fase5.sql en Supabase (guia_sesion.primer_paso no existe).');
   }
   const e = r.evaluacion;
   if (!e || !r.participante) throw new ErrorGuia(404, ERROR_NO_EXISTE);
@@ -461,6 +495,7 @@ async function leerBase(id: string, mensajes: number): Promise<Base> {
     trayectos,
     tarjetas,
     hechos,
+    ofertas,
   };
 }
 
@@ -640,6 +675,8 @@ function derivar(base: Base, sesion: FilaGuiaSesion, notas: FilaNota[], nueva: b
     primer_paso: sesion.primer_paso,
     ofertasEleccion: [],
   };
+  const eleccion = eleccionVigente(agendaSinTarjetas);
+  agendaSinTarjetas.ofertasEleccion = eleccion ? ofertasEnLugaresDe(base, lb, eleccion).map((o) => o.oferta_id) : [];
 
   // Tarjetas de los focos (propias y de sus familias) y las ya reaccionadas.
   const focos = new Set(todosLosFocos(agendaSinTarjetas));
@@ -765,6 +802,82 @@ function admisionDe(hechos: FilaHecho[]): DatoClave | null {
 
 /** Horas para comparar cercanía: misma ciudad 0, sin carretera 999, sin estimado null. */
 const horasComparables = (t: Trayecto | null | undefined) => (!t ? null : mismaCiudad(t) ? 0 : t.sin_ruta || t.horas == null ? 999 : t.horas);
+
+/**
+ * Fase 5: ofertas de la carrera en los lugares (en su orden), una por universidad y departamento:
+ * si tiene varios locales, la que tenga hechos verificados.
+ */
+function ofertasEnLugaresDe(base: Base, lugares: string[], carrera: string): (FilaOfertaCatalogo & { codigo: string })[] {
+  const porNombre = new Map<string, string>();
+  for (const d of lugares) {
+    const n = base.geo.nombreCatalogo.get(d);
+    if (n) porNombre.set(n, d);
+  }
+  const conHechos = new Set(base.hechos.deOferta.filter((h) => h.carrera_id === carrera).map((h) => h.oferta_id));
+  const elegidas = new Map<string, FilaOfertaCatalogo & { codigo: string }>();
+  for (const o of base.ofertas.get(carrera) ?? []) {
+    const codigo = porNombre.get(o.departamento);
+    if (!codigo) continue;
+    const clave = `${o.institucion}|${codigo}`;
+    const previa = elegidas.get(clave);
+    if (!previa || (!conHechos.has(previa.oferta_id) && conHechos.has(o.oferta_id))) elegidas.set(clave, { ...o, codigo });
+  }
+  return [...elegidas.values()].sort(
+    (a, b) => lugares.indexOf(a.codigo) - lugares.indexOf(b.codigo) || a.institucion.localeCompare(b.institucion, 'es'),
+  );
+}
+
+/** Fase 5: una oferta con sus datos verificados (textos de los hechos vigentes) y su viaje. */
+function ofertaPlanDe(ctx: Contexto, o: FilaOfertaCatalogo & { codigo: string }): OfertaPlanVista {
+  const hechos = ctx.base.hechos.deOferta.filter((h) => h.oferta_id === o.oferta_id).map((h) => h.hecho);
+  const de = (atributo: string) => hechos.filter((h) => h.atributo_clave === atributo);
+  return {
+    oferta_id: o.oferta_id,
+    universidad: o.institucion,
+    siglas: o.siglas,
+    gestion: o.gestion,
+    departamento: o.codigo,
+    departamento_nombre: nombreDep(ctx, o.codigo),
+    enlace: o.enlace_oficial || o.web || null,
+    modalidad: o.modalidad,
+    duracion: duracionDe(de('duracion_anios'))?.texto ?? null,
+    pension: pensionDe(de('pension_ciclo'))?.texto ?? null,
+    admision: admisionDe(de('modalidades_admision'))?.texto ?? null,
+    trayecto: vistaTrayecto(ctx.trayectos[o.codigo]),
+  };
+}
+
+const ofertasPlan = (ctx: Contexto, carrera: string) =>
+  ofertasEnLugaresDe(ctx.base, lugaresDeBusqueda(ctx.sesion), carrera).map((o) => ofertaPlanDe(ctx, o));
+
+/** Fase 5: el plan completo (opciones con sus universidades y los próximos pasos). */
+function planDe(ctx: Contexto): { opciones: OpcionPlan[]; pasos: PasoPlan[] } {
+  const { agenda, sesion } = ctx;
+  const eleccion = eleccionVigente(agenda);
+  const planB = planBVigente(agenda);
+  const opcion = (rol: OpcionPlan['rol'], c: string, elegida: string | null): OpcionPlan => {
+    const ofertas = ofertasPlan(ctx, c);
+    return { rol, carrera: carreraVista(ctx, c), ofertas, elegida: elegida && ofertas.some((o) => o.oferta_id === elegida) ? elegida : null };
+  };
+  const opciones = [
+    ...(eleccion ? [opcion('primera', eleccion, sesion.universidad)] : []),
+    ...(planB ? [opcion('plan_b', planB, sesion.universidad_b)] : []),
+  ];
+  const primera = opciones.find((o) => o.rol === 'primera');
+  const segunda = opciones.find((o) => o.rol === 'plan_b');
+  const ofertaDe = (o: OpcionPlan | undefined) => o?.ofertas.find((x) => x.oferta_id === o.elegida) ?? null;
+  const elegida = ofertaDe(primera);
+  const t = elegida ? ctx.trayectos[elegida.departamento] : null;
+  const lejos = t && !mismaCiudad(t) && (t.sin_ruta || t.horas == null || t.horas > 4) ? frecuenciaVisitas(t) : null;
+  const pasos = pasosDelPlan({
+    carrera: primera?.carrera.nombre ?? null,
+    oferta: elegida,
+    planB: segunda ? { carrera: segunda.carrera.nombre, oferta: ofertaDe(segunda) } : null,
+    presiones: sesion.presiones,
+    lejos,
+  });
+  return { opciones, pasos };
+}
 
 function carreraVista(ctx: Contexto, id: string): CarreraVista {
   const c = ctx.cat.porId.get(id);
@@ -953,7 +1066,18 @@ function textoCierre(ctx: Contexto, top3: { id: string; nombre: string }[]): str
     ? `; tu primera opción es ${nombreCarrera(ctx, eleccion)}${planB ? ` y tu plan B, ${nombreCarrera(ctx, planB)}` : ''}`
     : '';
   const balanza = finalistas.length ? ` Pusiste en la balanza ${lista(finalistas)}${elegida}.` : '';
-  return textoCierreBase(ctx, top3) + balanza;
+  const plan = ctx.sesion.fase_actual >= 5 ? textoPlan(ctx) : '';
+  return textoCierreBase(ctx, top3) + balanza + plan;
+}
+
+/** Cierre: dónde postularía y su primer paso. */
+function textoPlan(ctx: Contexto): string {
+  const { opciones } = planDe(ctx);
+  const primera = opciones.find((o) => o.rol === 'primera');
+  const u = primera?.ofertas.find((o) => o.oferta_id === primera.elegida);
+  const donde = u && primera ? ` Postularías a ${primera.carrera.nombre} en ${nombreUniversidad(u)}.` : '';
+  const paso = ctx.sesion.primer_paso?.trim() ? ` Tu primer paso: ${ctx.sesion.primer_paso.trim().replace(/\.$/, '')}.` : '';
+  return donde + paso;
 }
 
 function textoCierreBase(ctx: Contexto, top3: { id: string; nombre: string }[]): string {
@@ -1018,9 +1142,9 @@ function armar(ctx: Contexto, extras: Extras, mensajes: MensajeVista[]): EstadoG
     };
   });
 
-  const fase: 1 | 2 | 3 | 4 = sesion.fase_actual >= 4 ? 4 : sesion.fase_actual >= 3 ? 3 : sesion.fase_actual >= 2 ? 2 : 1;
+  const fase: 1 | 2 | 3 | 4 | 5 = sesion.fase_actual >= 5 ? 5 : sesion.fase_actual >= 4 ? 4 : sesion.fase_actual >= 3 ? 3 : sesion.fase_actual >= 2 ? 2 : 1;
   const focos2 = focosFase2(agenda);
-  const focos = fase === 4 ? [] : fase === 3 ? focosFase3(agenda) : focos2;
+  const focos = fase >= 4 ? [] : fase === 3 ? focosFase3(agenda) : focos2;
   const foco = focoVigente(agenda);
   const sugeridas = new Map((sesion.sugeridas ?? []).map((s) => [s.carrera_id, s]));
   const esDeTest = (c: string) => focos2.includes(c) && !sesion.carreras_en_mente.includes(c);
@@ -1102,6 +1226,13 @@ function armar(ctx: Contexto, extras: Extras, mensajes: MensajeVista[]): EstadoG
   const avance2 = puedeAvanzar(2, agenda);
   const avance3 = puedeAvanzar(3, agenda);
   const avance4 = puedeAvanzar(4, agenda);
+  const avance5 = puedeAvanzar(5, agenda);
+
+  let fase5: LienzoFase5 | null = null;
+  if (fase === 5) {
+    const plan = planDe(ctx);
+    fase5 = { ...plan, primer_paso: sesion.primer_paso, pendientes: vistaPendientes(pendientesFase5(agenda), t) };
+  }
 
   let fase4: LienzoFase4 | null = null;
   if (fase === 4) {
@@ -1169,11 +1300,13 @@ function armar(ctx: Contexto, extras: Extras, mensajes: MensajeVista[]): EstadoG
       };
     }),
     foco_actual: foco,
-    lienzo: { fase1: { familias: fase1 }, fase2, fase3, fase4 },
+    lienzo: { fase1: { familias: fase1 }, fase2, fase3, fase4, fase5 },
     pendientes:
       fase === 1
         ? vistaPendientes(pendientesFase1(agenda), t)
-        : fase === 4
+        : fase === 5
+          ? (fase5?.pendientes ?? [])
+          : fase === 4
           ? (fase4?.pendientes ?? [])
           : foco
             ? vistaPendientes(pendientesFoco(foco, agenda), t)
@@ -1190,8 +1323,9 @@ function armar(ctx: Contexto, extras: Extras, mensajes: MensajeVista[]): EstadoG
       fase2: vistaAvance(avance2, t),
       fase3: vistaAvance(avance3, t),
       fase4: vistaAvance(avance4, t),
+      fase5: vistaAvance(avance5, t),
     },
-    cierre: (fase === 4 && avance4.ok) || sesion.terminada_at ? { texto: textoCierre(ctx, top3) } : null,
+    cierre: (fase === 5 && avance5.ok) || sesion.terminada_at ? { texto: textoCierre(ctx, top3) } : null,
     ia: estadoIa(sesion),
     mensajes,
     nota_osm: NOTA_OSM,
@@ -1928,6 +2062,8 @@ async function aplicar(ctx: Contexto, extras: Extras, a: Accion, ef: Efectos): P
                   ? { tipo: 'ir_fase', fase: 3 }
                   : s.efecto.accion === 'ir_fase_4'
                     ? { tipo: 'ir_fase', fase: 4 }
+                  : s.efecto.accion === 'ir_fase_5'
+                    ? { tipo: 'ir_fase', fase: 5 }
                   : s.efecto.accion === 'terminar'
                   ? { tipo: 'terminar' }
                   : objetivo.tipo === 'otro_foco'
@@ -1990,6 +2126,12 @@ async function aplicar(ctx: Contexto, extras: Extras, a: Accion, ef: Efectos): P
           guardarNota(ctx, { ...base, tipo: 'eleccion', carrera_id: objetivo.carrera_id }, previa, msg);
           return;
         }
+        case 'primer_paso': {
+          // El primer paso no es una nota: va a guia_sesion.primer_paso.
+          actualizarSesion(ctx, { primer_paso: resumen });
+          evento(`Tu primer paso: ${resumen}`);
+          return;
+        }
         default:
           throw new Error(`sugerencia ${s.id} con nota para ${objetivo.tipo}`);
       }
@@ -2028,10 +2170,22 @@ async function aplicar(ctx: Contexto, extras: Extras, a: Accion, ef: Efectos): P
         if (!avance.ok) throw faltanError('Antes de ponerlas en la balanza, completemos lo pendiente.', avance, t);
         const primeraVez = sesion.fase_max < 4;
         actualizarSesion(ctx, { fase_actual: 4, fase_max: Math.max(sesion.fase_max, 4), foco_actual: null });
-        evento('Pasaste a la fase 4 · Pon en la balanza', 4);
+        evento(sesion.fase_actual > 4 ? 'Volviste a la fase 4 · Pon en la balanza' : 'Pasaste a la fase 4 · Pon en la balanza', 4);
         if (primeraVez) {
           ef.mensajesIa.push(
             'Aquí tienes tus carreras lado a lado, con datos verificados y lo que me contaste de cada una. Donde no hay dato, lo verás como «Sin dato verificado».',
+          );
+        }
+      } else if (a.fase === 5) {
+        if (sesion.fase_actual < 4) throw new ErrorGuia(400, 'Primero pasa a la fase 4 · Pon en la balanza.');
+        const avance = puedeAvanzar(4, agenda);
+        if (!avance.ok) throw faltanError('Antes de armar tu plan, completemos lo pendiente de la balanza.', avance, t);
+        const primeraVez = sesion.fase_max < 5;
+        actualizarSesion(ctx, { fase_actual: 5, fase_max: Math.max(sesion.fase_max, 5) });
+        evento('Pasaste a la fase 5 · Tu plan', 5);
+        if (primeraVez) {
+          ef.mensajesIa.push(
+            'Armemos tu plan: te muestro dónde se ofrece tu primera opción en tus lugares y los pasos que te recomiendo. Lo que no está verificado, pregúntalo en la universidad.',
           );
         }
       } else {
@@ -2086,13 +2240,18 @@ async function aplicar(ctx: Contexto, extras: Extras, a: Accion, ef: Efectos): P
       if (a.rol === 'primera') {
         if (eleccionVigente(agenda) === a.carrera_id) throw new ErrorGuia(400, `${nombre} ya es tu primera opción.`);
         // Si era el plan B, sube a primera y el plan B queda libre. El porqué de otra carrera ya no aplica.
-        actualizarSesion(ctx, { eleccion: a.carrera_id, ...(sesion.plan_b === a.carrera_id ? { plan_b: null } : {}) });
+        // La universidad elegida era de la primera opción anterior: queda libre.
+        actualizarSesion(ctx, {
+          eleccion: a.carrera_id,
+          universidad: null,
+          ...(sesion.plan_b === a.carrera_id ? { plan_b: null, universidad_b: null } : {}),
+        });
         desactivar(ctx, activasDe((n) => n.tipo === 'eleccion' && n.carrera_id !== a.carrera_id).map((n) => n.id));
         evento(`Tu primera opción: ${nombre}`);
       } else {
         if (eleccionVigente(agenda) === a.carrera_id) throw new ErrorGuia(400, `${nombre} ya es tu primera opción; elige otra como plan B.`);
         if (planBVigente(agenda) === a.carrera_id) throw new ErrorGuia(400, `${nombre} ya es tu plan B.`);
-        actualizarSesion(ctx, { plan_b: a.carrera_id });
+        actualizarSesion(ctx, { plan_b: a.carrera_id, universidad_b: null });
         evento(`Tu plan B: ${nombre}`);
       }
       return;
@@ -2105,12 +2264,30 @@ async function aplicar(ctx: Contexto, extras: Extras, a: Accion, ef: Efectos): P
       guardarNota(ctx, { tipo: 'eleccion', carrera_id: eleccion, resumen: a.resumen, origen: 'participante' }, previa, msg);
       return;
     }
+    case 'universidad': {
+      if (sesion.fase_actual < 5) throw new ErrorGuia(400, 'La universidad se elige en la fase 5 · Tu plan.');
+      const carrera = a.rol === 'primera' ? eleccionVigente(agenda) : planBVigente(agenda);
+      if (!carrera) throw new ErrorGuia(400, a.rol === 'primera' ? 'Primero elige tu primera opción.' : 'Primero elige tu plan B.');
+      const oferta = ofertasPlan(ctx, carrera).find((o) => o.oferta_id === a.oferta_id);
+      if (!oferta) throw new ErrorGuia(400, 'Esa universidad no ofrece esa carrera en tus lugares.');
+      const actual = a.rol === 'primera' ? universidadVigente(agenda) : sesion.universidad_b;
+      if (actual === a.oferta_id) throw new ErrorGuia(400, `Ya elegiste ${nombreUniversidad(oferta)}.`);
+      actualizarSesion(ctx, a.rol === 'primera' ? { universidad: a.oferta_id } : { universidad_b: a.oferta_id });
+      evento(`Postularías a ${nombreCarrera(ctx, carrera)} en ${nombreUniversidad(oferta)}`);
+      return;
+    }
+    case 'primer_paso': {
+      if (sesion.fase_actual < 5) throw new ErrorGuia(400, 'Tu primer paso se escribe en la fase 5 · Tu plan.');
+      actualizarSesion(ctx, { primer_paso: a.texto });
+      evento(`Tu primer paso: ${a.texto}`);
+      return;
+    }
     case 'terminar': {
       const t = contextoTextos(ctx, extras);
-      if (sesion.fase_actual < 4) {
-        throw faltanError('Primero pasa a la fase 4 · Pon en la balanza.', puedeAvanzar(3, agenda), t);
+      if (sesion.fase_actual < 5) {
+        throw faltanError('Primero pasa a la fase 5 · Tu plan.', puedeAvanzar(4, agenda), t);
       }
-      const avance = puedeAvanzar(4, agenda);
+      const avance = puedeAvanzar(5, agenda);
       if (!avance.ok) throw faltanError('Antes de terminar, completemos lo pendiente.', avance, t);
       // guia_guardar pone terminada_at solo si sigue vacía; si no, 409 (ERROR_GUIA_TERMINADA).
       ctx.lote.terminar = true;
