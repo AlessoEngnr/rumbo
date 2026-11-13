@@ -3,7 +3,7 @@
 // Fase 4 · Pon en la balanza (docs/guia-ia.md §4c): las finalistas lado a lado con sus datos
 // verificados y lo que el alumno dijo de cada una, lo que más le importa (hasta 3 criterios),
 // la primera opción, el plan B y por qué. Rumbo marca en qué destaca cada una según sus
-// prioridades, pero no elige por él. Al final, el cierre provisional.
+// prioridades, pero no elige por él.
 import { memo, useState, type ReactNode } from "react";
 import type { DatoClave, FilaBalanzaVista, LienzoFase4 } from "@/lib/guia-estado";
 import { MAX_PRIORIDADES, MAX_RESUMEN_NOTA, type Criterio } from "@/lib/guia-tipos";
@@ -15,11 +15,10 @@ import { Viaje } from "./Viaje";
 const ORIGEN: Record<FilaBalanzaVista["origen"], string> = { mente: "Tu carrera", test: "De tu test", sugerida: "Sugerida por Rumbo" };
 
 function Fase4() {
-  const { ejecutar, terminar } = useGuia();
+  const { ejecutar, avanzarFase5 } = useGuia();
   const l = useEstado((e) => e.lienzo.fase4);
-  const cierre = useEstado((e) => e.cierre);
   const ocupadoAtras = useOcupado("ir_fase:3");
-  const ocupadoTerminar = useOcupado("terminar");
+  const ocupadoSiguiente = useOcupado("ir_fase:5");
   if (!l) return null;
 
   return (
@@ -34,20 +33,12 @@ function Fase4() {
       {l.filas.length ? <Tabla l={l} /> : <div className="gu-vacio">No tienes carreras en la balanza. Vuelve a la fase 3 y elige al menos una.</div>}
       {l.eleccion && <PorqueEleccion l={l} />}
 
-      {cierre && (
-        <div className="gu-cierre" aria-labelledby="h-cierre">
-          <h3 id="h-cierre">Tu resumen</h3>
-          <p>{cierre.texto}</p>
-          <p className="gu-nota-p">Tu plan (universidades, admisión y financiamiento) llegará en la siguiente fase. Al terminar la guía pasas a la encuesta; tus respuestas quedan guardadas.</p>
-        </div>
-      )}
-
       <div className="gu-acciones-fase">
         <button type="button" className="gu-btn" aria-busy={ocupadoAtras || undefined} onClick={() => void ejecutar({ tipo: "ir_fase", fase: 3 }, "ir_fase:3")}>
           Atrás
         </button>
-        <button type="button" className="gu-btn prim" aria-busy={ocupadoTerminar || undefined} onClick={terminar}>
-          Terminar la guía
+        <button type="button" className="gu-btn prim" aria-busy={ocupadoSiguiente || undefined} onClick={avanzarFase5}>
+          Siguiente: Tu plan
         </button>
       </div>
     </section>

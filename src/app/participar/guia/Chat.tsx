@@ -10,7 +10,7 @@ import { useEstado, useGuia, useHayAccion, useOcupado } from "./contexto";
 /** Mensajes solo en pantalla: avisos de Rumbo, errores y lo que el alumno acaba de escribir. */
 export type MensajeLocal = { id: string; fase: number; texto: string; tipo: "ia" | "error" | "tu"; despuesDe: string | null };
 
-const NOMBRE_FASE: Record<number, string> = { 1: "Punto de partida", 2: "Conoce la realidad", 3: "Abre y elige", 4: "Pon en la balanza" };
+const NOMBRE_FASE: Record<number, string> = { 1: "Punto de partida", 2: "Conoce la realidad", 3: "Abre y elige", 4: "Pon en la balanza", 5: "Tu plan" };
 
 function Local({ m }: { m: MensajeLocal }) {
   if (m.tipo === "tu") {
@@ -78,7 +78,7 @@ function Chat({ locales }: { locales: MensajeLocal[] }) {
   const mensajes = useMemo(() => todos.filter((m) => m.fase === fase), [todos, fase]);
   const mios = locales.filter((m) => m.fase === fase);
   const o = siguiente.objetivo;
-  const muestraAhora = o.tipo !== "listo1" && o.tipo !== "listo2" && o.tipo !== "listo3" && o.tipo !== "listo4" && o.tipo !== "otro_foco";
+  const muestraAhora = o.tipo !== "listo1" && o.tipo !== "listo2" && o.tipo !== "listo3" && o.tipo !== "listo4" && o.tipo !== "listo5" && o.tipo !== "otro_foco";
   const puedeEscribir = ia.disponible && !terminada;
 
   const enviar = async () => {

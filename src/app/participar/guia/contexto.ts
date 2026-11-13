@@ -68,6 +68,8 @@ export type Guia = {
   avanzarFase3: () => void;
   /** Intenta pasar a la fase 4; si falta algo, el chat lo explica. */
   avanzarFase4: () => void;
+  /** Intenta pasar a la fase 5; si falta algo, el chat lo explica. */
+  avanzarFase5: () => void;
   /** Envía un mensaje escrito a Rumbo (acción texto). Devuelve true si se envió bien. */
   enviarTexto: (texto: string) => Promise<boolean>;
   /** Intenta terminar la guía; si falta algo, el chat lo explica. */
