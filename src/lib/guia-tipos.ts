@@ -206,6 +206,10 @@ export type FilaGuiaSesion = {
   /** Fase 4: primera opción y plan B (dos finalistas distintas). */
   eleccion: string | null;
   plan_b: string | null;
+  /** Fase 5 (migración 0007): oferta a la que postularía su primera opción y su plan B, y su primer paso. */
+  universidad: string | null;
+  universidad_b: string | null;
+  primer_paso: string | null;
 };
 
 /** Una carrera sugerida en la fase 3 con su razón (de la IA o de la regla del servidor). */

@@ -102,7 +102,15 @@ export type ContextoTextos = {
 // ---------------------------------------------------------------------
 // Sugerencias
 // ---------------------------------------------------------------------
-export type AccionSugerencia = "lugares_no_sabe" | "no_sabe_carreras" | "ir_fase_2" | "ir_fase_3" | "ir_fase_4" | "cambiar_foco" | "terminar";
+export type AccionSugerencia =
+  | "lugares_no_sabe"
+  | "no_sabe_carreras"
+  | "ir_fase_2"
+  | "ir_fase_3"
+  | "ir_fase_4"
+  | "ir_fase_5"
+  | "cambiar_foco"
+  | "terminar";
 
 /** Qué pasa al elegir la sugerencia. */
 export type EfectoSugerencia =
@@ -140,6 +148,8 @@ export const RESPUESTAS = {
   noSeguro:
     "Está bien no estar seguro. Elige la que hoy te parezca mejor: puedes cambiarla cuando quieras. Lo importante es que sepas por qué.",
   planB: "Por si no ingresas a la primera o cambias de idea: tener otra carrera pensada te da tranquilidad para postular.",
+  comoUniversidad:
+    "Compara lo que te muestro de cada una: si es pública o privada, la pensión, las formas de ingresar y qué tan lejos queda. Lo que no está verificado, pregúntalo en su web o en su oficina de admisión.",
   sinDato: "No tengo un dato verificado sobre eso.",
 } as const;
 
@@ -290,7 +300,13 @@ export function preguntaDe(o: Objetivo, c: ContextoTextos): string {
     case "porque_eleccion":
       return `¿Por qué ${nombreCarrera(c, o.carrera_id)} como primera opción?`;
     case "listo4":
-      return "Ya tienes tu primera opción y tu plan B. Por ahora, aquí termina la guía: cuando quieras, termínala para ver tu resumen y pasar a la encuesta.";
+      return "Ya tienes tu primera opción y tu plan B. Ahora armemos tu plan: dónde postular y qué hacer primero.";
+    case "universidad":
+      return `¿En qué universidad postularías a ${nombreCarrera(c, o.carrera_id)}? Elígela en «Dónde postular».`;
+    case "primer_paso":
+      return "Último paso: mira tu plan. ¿Qué vas a hacer primero, esta semana?";
+    case "listo5":
+      return "¡Listo! Ya tienes tu plan. Termina la guía para ver tu resumen y responder una encuesta corta sobre cómo te fue.";
   }
 }
 
@@ -384,6 +400,16 @@ export function sugerenciasDe(o: Objetivo, c: ContextoTextos): Sugerencia[] {
         ];
       }
       case "listo4":
+        return [accion("plan", "Armar mi plan", "ir_fase_5")];
+      case "universidad":
+        return [pregunta("como_universidad", "¿Cómo elijo universidad?", RESPUESTAS.comoUniversidad)];
+      case "primer_paso":
+        return [
+          nota("paso_web", "Revisar la web de admisión de la universidad", "Revisar la web de admisión de la universidad"),
+          nota("paso_familia", "Conversar con mi familia sobre mi plan", "Conversar con tu familia sobre tu plan"),
+          nota("paso_beca", "Averiguar becas y créditos en PRONABEC", "Averiguar becas y créditos en PRONABEC"),
+        ];
+      case "listo5":
         return [accion("terminar", "Terminar la guía", "terminar")];
     }
   })();
@@ -432,6 +458,12 @@ export function etiquetaPendiente(o: Objetivo, c: ContextoTextos): string {
     case "porque_eleccion":
       return `Por qué ${nombreCarrera(c, o.carrera_id)}`;
     case "listo4":
+      return "Listo para armar tu plan";
+    case "universidad":
+      return "Dónde postular";
+    case "primer_paso":
+      return "Tu primer paso";
+    case "listo5":
       return "Listo para terminar";
   }
 }

@@ -10,6 +10,7 @@ import {
   focoVigente,
   pendientesFase3,
   pendientesFase4,
+  pendientesFase5,
   focosFase2,
   lugaresDeBusqueda,
   pendientesFase1,
@@ -77,6 +78,9 @@ function estado(cambios = {}) {
     prioridades: [],
     eleccion: null,
     plan_b: null,
+    universidad: null,
+    primer_paso: null,
+    ofertasEleccion: [],
     ...cambios,
   };
 }
@@ -414,4 +418,22 @@ test("fase 4: una elección que ya no es finalista no cuenta; el plan B no puede
   const una = fase4({ finalistas: [DER], prioridades: ["costo"], eleccion: DER, notas: [...NOTAS_FASE2, eleccion(DER)] });
   assert.deepEqual(pendientesFase4(una).map((p) => p.tipo), ["prioridades", "eleccion", "porque_eleccion"]);
   assert.deepEqual(pendientesFase4(fase4({ finalistas: [] })).map((p) => p.tipo), ["prioridades"]);
+});
+
+// ---------------------------------------------------------------------
+// Fase 5 · Tu plan
+// ---------------------------------------------------------------------
+const fase5 = (cambios = {}) => fase4({ fase: 5, prioridades: ["gusto"], eleccion: DER, plan_b: ARQ, ofertasEleccion: ["o-der-1", "o-der-2"], ...cambios });
+
+test("fase 5: universidad de la primera opción → primer paso → listo5", () => {
+  assert.deepEqual(siguientePendiente(fase5()), { tipo: "universidad", carrera_id: DER });
+  // Una oferta que no es de su primera opción no cuenta.
+  assert.deepEqual(siguientePendiente(fase5({ universidad: "o-otra" })), { tipo: "universidad", carrera_id: DER });
+  assert.deepEqual(siguientePendiente(fase5({ universidad: "o-der-2" })), { tipo: "primer_paso" });
+  assert.deepEqual(siguientePendiente(fase5({ universidad: "o-der-2", primer_paso: "Revisar la web" })), { tipo: "listo5" });
+  // Si su primera opción no se ofrece en sus lugares, solo se pide el primer paso.
+  assert.deepEqual(pendientesFase5(fase5({ ofertasEleccion: [] })).map((p) => p.tipo), ["primer_paso"]);
+  // puedeAvanzar(5) exige también lo de la fase 4 (aquí falta el porqué de la primera opción).
+  const faltan = puedeAvanzar(5, fase5({ universidad: "o-der-2", primer_paso: "x" })).faltan.map((f) => f.tipo);
+  assert.ok(faltan.includes("porque_eleccion") && !faltan.includes("universidad") && !faltan.includes("primer_paso"));
 });

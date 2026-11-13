@@ -77,6 +77,11 @@ export type EstadoAgenda = {
   prioridades: string[];
   eleccion: string | null;
   plan_b: string | null;
+  /** Fase 5: universidad (oferta) elegida para la primera opción y su primer paso. */
+  universidad: string | null;
+  primer_paso: string | null;
+  /** Ofertas de su primera opción en sus lugares (de entre ellas elige la universidad). */
+  ofertasEleccion: string[];
 };
 
 // ---------------------------------------------------------------------
@@ -104,7 +109,9 @@ export type PendienteFase4 =
   | { tipo: "plan_b"; ok: boolean }
   | { tipo: "porque_eleccion"; carrera_id: string; ok: boolean };
 
-export type Pendiente = PendienteFase1 | PendienteFoco | PendienteFinalistas | PendienteFase4;
+export type PendienteFase5 = { tipo: "universidad"; carrera_id: string; ok: boolean } | { tipo: "primer_paso"; ok: boolean };
+
+export type Pendiente = PendienteFase1 | PendienteFoco | PendienteFinalistas | PendienteFase4 | PendienteFase5;
 
 type SinOk<T> = T extends unknown ? Omit<T, "ok"> : never;
 export type Objetivo =
@@ -113,7 +120,8 @@ export type Objetivo =
   | { tipo: "otro_foco"; carrera_id: string }
   | { tipo: "listo2" }
   | { tipo: "listo3" }
-  | { tipo: "listo4" };
+  | { tipo: "listo4" }
+  | { tipo: "listo5" };
 
 const sinOk = <T extends { ok: boolean }>({ ok, ...resto }: T) => {
   void ok;
@@ -253,6 +261,25 @@ export function pendientesFase4(e: EstadoAgenda): PendienteFase4[] {
   return p;
 }
 
+// ---------------------------------------------------------------------
+// Fase 5 · Tu plan
+// ---------------------------------------------------------------------
+
+/** Universidad elegida si sigue siendo una oferta de su primera opción en sus lugares. */
+export const universidadVigente = (e: EstadoAgenda) => (e.universidad && e.ofertasEleccion.includes(e.universidad) ? e.universidad : null);
+
+/**
+ * Pendientes de la fase 5: a qué universidad postularía su primera opción (si se ofrece en sus
+ * lugares) y su primer paso. Sin primera opción, solo el primer paso.
+ */
+export function pendientesFase5(e: EstadoAgenda): PendienteFase5[] {
+  const p: PendienteFase5[] = [];
+  const eleccion = eleccionVigente(e);
+  if (eleccion && e.ofertasEleccion.length) p.push({ tipo: "universidad", carrera_id: eleccion, ok: !!universidadVigente(e) });
+  p.push({ tipo: "primer_paso", ok: !!e.primer_paso?.trim() });
+  return p;
+}
+
 const ordenTarjetas = (a: TarjetaAgenda, b: TarjetaAgenda) => a.orden - b.orden || a.id.localeCompare(b.id);
 
 /**
@@ -344,6 +371,10 @@ export function siguientePendiente(e: EstadoAgenda): Objetivo {
     const p = pendientesFase1(e).find((x) => !x.ok);
     return p ? sinOk(p) : { tipo: "listo1" };
   }
+  if (e.fase >= 5) {
+    const p = pendientesFase5(e).find((x) => !x.ok);
+    return p ? sinOk(p) : { tipo: "listo5" };
+  }
   if (e.fase >= 4) {
     const p = pendientesFase4(e).find((x) => !x.ok);
     return p ? sinOk(p) : { tipo: "listo4" };
@@ -365,15 +396,17 @@ export type Avance = { ok: boolean; faltan: SinOk<Pendiente>[] };
  * ¿Se puede salir de la fase? 1 → pasar a la 2: todos los pendientes de la fase 1.
  * 2 → pasar a la 3: además, los de los focos de la fase 2.
  * 3 → pasar a la 4: además, los de las sugeridas y las finalistas.
- * 4 → cierre provisional: además, prioridades, primera opción, plan B y su porqué.
+ * 4 → pasar a la 5: además, prioridades, primera opción, plan B y su porqué.
+ * 5 → terminar: además, la universidad y el primer paso.
  * Si el alumno volvió a una fase anterior y cambió algo, también cuenta.
  */
-export function puedeAvanzar(fase: 1 | 2 | 3 | 4, e: EstadoAgenda): Avance {
+export function puedeAvanzar(fase: 1 | 2 | 3 | 4 | 5, e: EstadoAgenda): Avance {
   const faltan: SinOk<Pendiente>[] = pendientesFase1(e).filter((x) => !x.ok).map(sinOk);
   if (fase >= 2) {
     for (const c of focosFase2(e)) faltan.push(...pendientesFoco(c, e).filter((x) => !x.ok).map(sinOk));
   }
   if (fase >= 3) faltan.push(...pendientesFase3(e).filter((x) => !x.ok).map(sinOk));
   if (fase >= 4) faltan.push(...pendientesFase4(e).filter((x) => !x.ok).map(sinOk));
+  if (fase >= 5) faltan.push(...pendientesFase5(e).filter((x) => !x.ok).map(sinOk));
   return { ok: faltan.length === 0, faltan };
 }
