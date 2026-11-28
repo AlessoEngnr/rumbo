@@ -1,19 +1,24 @@
 import type { Metadata } from "next";
-import { Atkinson_Hyperlegible_Next, Plus_Jakarta_Sans } from "next/font/google";
+import localFont from "next/font/local";
 import Topbar from "@/components/Topbar";
 import "./globals.css";
 
 // Conectadas a --display y --body en globals.css.
-const display = Plus_Jakarta_Sans({
+const display = localFont({
   variable: "--font-display",
-  weight: ["600", "700"],
-  subsets: ["latin"],
+  src: [
+    { path: "./fonts/plus-jakarta-sans-latin-600-normal.woff2", weight: "600" },
+    { path: "./fonts/plus-jakarta-sans-latin-700-normal.woff2", weight: "700" },
+  ],
 });
 
-const body = Atkinson_Hyperlegible_Next({
+const body = localFont({
   variable: "--font-body",
-  weight: ["400", "500", "700"],
-  subsets: ["latin"],
+  src: [
+    { path: "./fonts/atkinson-hyperlegible-next-latin-400-normal.woff2", weight: "400" },
+    { path: "./fonts/atkinson-hyperlegible-next-latin-500-normal.woff2", weight: "500" },
+    { path: "./fonts/atkinson-hyperlegible-next-latin-700-normal.woff2", weight: "700" },
+  ],
   adjustFontFallback: false,
   fallback: ["Segoe UI", "system-ui", "sans-serif"],
 });
