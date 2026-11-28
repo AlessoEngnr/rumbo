@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
+import { ProveedorIdioma } from "@/components/Idioma";
 import Topbar from "@/components/Topbar";
+import { idiomaServidor } from "@/lib/idioma-servidor";
 import "./globals.css";
 
 // Conectadas a --display y --body en globals.css.
@@ -32,16 +34,19 @@ export const metadata: Metadata = {
   description: "Orientación vocacional con IA para estudiantes de La Libertad.",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  const idioma = await idiomaServidor();
   return (
     // suppressHydrationWarning: SCRIPT_TEMA pone data-theme en <html> antes de que React hidrate.
-    <html lang="es" className={`${display.variable} ${body.variable}`} suppressHydrationWarning>
+    <html lang={idioma} className={`${display.variable} ${body.variable}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: SCRIPT_TEMA }} />
       </head>
       <body>
-        <Topbar />
-        <main>{children}</main>
+        <ProveedorIdioma inicial={idioma}>
+          <Topbar />
+          <main>{children}</main>
+        </ProveedorIdioma>
       </body>
     </html>
   );

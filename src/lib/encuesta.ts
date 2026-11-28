@@ -18,12 +18,29 @@ export const SUS_ITEMS = [
   "Necesité aprender muchas cosas antes de poder empezar a utilizar este sistema.",
 ] as const;
 
+/** Las 10 afirmaciones originales de Brooke (1996), para el botón EN. Mismo orden que SUS_ITEMS: no reordenar. */
+export const SUS_ITEMS_EN = [
+  "I think that I would like to use this system frequently.",
+  "I found the system unnecessarily complex.",
+  "I thought the system was easy to use.",
+  "I think that I would need the support of a technical person to be able to use this system.",
+  "I found the various functions in this system were well integrated.",
+  "I thought there was too much inconsistency in this system.",
+  "I would imagine that most people would learn to use this system very quickly.",
+  "I found the system very cumbersome to use.",
+  "I felt very confident using the system.",
+  "I needed to learn a lot of things before I could get going with this system.",
+] as const;
+
 export const TOTAL_SUS = SUS_ITEMS.length;
 export const ESCALA_MIN = 1;
 export const ESCALA_MAX = 5;
 export const EXTREMOS_SUS = ["Totalmente en desacuerdo", "Totalmente de acuerdo"] as const;
 export const PREGUNTA_UTILIDAD = "¿Qué tan útil te pareció tu resultado?";
 export const EXTREMOS_UTILIDAD = ["Nada útil", "Muy útil"] as const;
+export const EXTREMOS_SUS_EN = ["Strongly disagree", "Strongly agree"] as const;
+export const PREGUNTA_UTILIDAD_EN = "How useful did you find your result?";
+export const EXTREMOS_UTILIDAD_EN = ["Not useful at all", "Very useful"] as const;
 
 /** Respuestas en curso: null = sin responder. */
 export type Borrador = { sus: (number | null)[]; utilidad: number | null };

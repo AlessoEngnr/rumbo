@@ -59,6 +59,13 @@ button,input,select,textarea{font:inherit;color:inherit}
 .btn-tema{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink-2);cursor:pointer;transition:background .15s,color .15s}
 .btn-tema:hover:not([disabled]){background:var(--surface-2);color:var(--ink)}
 .btn-tema:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.topbar-acciones{display:flex;align-items:center;gap:8px}
+.btn-idioma{display:inline-flex;align-items:center;height:40px;padding:3px;border-radius:999px;border:1px solid var(--line);background:var(--surface)}
+.btn-idioma button{min-width:38px;height:32px;padding:0 10px;border:0;border-radius:999px;background:transparent;color:var(--ink-3);font:inherit;font-size:13px;font-weight:700;letter-spacing:.02em;cursor:pointer;transition:background .15s,color .15s}
+.btn-idioma button:hover{color:var(--ink)}
+.btn-idioma button[aria-pressed="true"]{background:var(--brand);color:var(--brand-ink)}
+.btn-idioma button:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.aviso-idioma{margin:10px 0 0;padding:8px 12px;border-radius:var(--r-sm);background:var(--warn-bg);color:var(--warn);font-size:13px}
 
 .wrap{max-width:1180px;margin:0 auto;padding-block:32px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:24px}
 .narrow{max-width:760px}
@@ -139,6 +146,7 @@ legend{padding:0;margin-bottom:8px}
 @media (max-width:480px){.howto{grid-template-columns:minmax(0,1fr)}}
 .howto li{counter-increment:s;display:flex;flex-direction:column;gap:4px;padding-top:14px;border-top:2px solid var(--line)}
 .howto li::before{content:"Paso " counter(s);font-size:13px;font-weight:700;color:var(--brand)}
+html[lang="en"] .howto li::before{content:"Step " counter(s)}
 .figure{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:20px;display:flex;flex-direction:column;align-items:center;gap:8px}
 
 /* test */

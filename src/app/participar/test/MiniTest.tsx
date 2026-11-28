@@ -2,9 +2,11 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useIdioma } from "@/components/Idioma";
 import StepsBar from "@/components/StepsBar";
+import type { Textos } from "@/lib/idioma";
 import { CLAVE_EVALUACION } from "@/lib/registro";
-import { ESCALA, TOTAL_ITEMS, type EstadoTest, type ItemTest } from "@/lib/test";
+import { ESCALA, ESCALA_EN, ITEMS_EN, TOTAL_ITEMS, type EstadoTest, type ItemTest } from "@/lib/test";
 
 type Fase = "cargando" | "error-carga" | "preguntas" | "completando" | "completado" | "sesion-terminada";
 /** Qué falló al guardar, para reintentar lo mismo. */
@@ -16,7 +18,74 @@ const Flecha = () => (
   </svg>
 );
 
-const SIN_CONEXION = "No hay conexión con el servidor. Revisa tu internet e intenta de nuevo.";
+// Textos del test en español e inglés (botón ES / EN). En inglés, los ítems y la escala son los
+// originales del O*NET Mini-IP (ITEMS_EN, ESCALA_EN); las respuestas se guardan por número de ítem.
+const T = {
+  es: {
+    sinConexion: "No hay conexión con el servidor. Revisa tu internet e intenta de nuevo.",
+    problema: "Ocurrió un problema. Intenta de nuevo.",
+    pie: "Ítems: O*NET Interest Profiler (Mini-IP), U.S. Department of Labor, CC BY 4.0.",
+    registrate: "Primero regístrate",
+    registrateTexto: "No encontramos tu registro en este navegador. Empieza desde el consentimiento para obtener tu código.",
+    irRegistro: "Ir al registro",
+    terminaste: "Ya terminaste",
+    terminasteTexto:
+      "Completaste el test y la encuesta, así que tus respuestas ya no se pueden cambiar. Puedes volver a ver tu resultado.",
+    verResultado: "Ver mi resultado",
+    cargando: "Cargando el test…",
+    reintentar: "Reintentar",
+    completo: "Test completo",
+    actividad: (n: number, total: number) => `Actividad ${n} de ${total}`,
+    sinBuenas: "No hay respuestas buenas ni malas",
+    avance: "Avance del test",
+    completado: "Test completado",
+    completadoTexto:
+      "Con tus respuestas armamos tu perfil de intereses. Ahora tu guía te ayudará a explorar carreras a partir de él.",
+    irGuia: "Ir a tu guía",
+    pregunta: "¿Cuánto te gustaría…",
+    item: (texto: string) => `${texto}?`,
+    calculando: "Calculando tu perfil…",
+    noTermino: "No pudimos terminar el test. ",
+    noGuardo: "Tu respuesta no se guardó. ",
+    anterior: "Anterior",
+    atajo: "Atajo: teclas 1 a 5",
+    escala: ESCALA as readonly string[],
+  },
+  en: {
+    sinConexion: "Can't reach the server. Check your internet connection and try again.",
+    problema: "Something went wrong. Please try again.",
+    pie: "Items: O*NET Interest Profiler (Mini-IP), U.S. Department of Labor, CC BY 4.0.",
+    registrate: "Register first",
+    registrateTexto: "We couldn't find your registration in this browser. Start from the consent page to get your code.",
+    irRegistro: "Go to registration",
+    terminaste: "You're done",
+    terminasteTexto:
+      "You completed the test and the survey, so your answers can no longer be changed. You can view your result again.",
+    verResultado: "View my result",
+    cargando: "Loading the test…",
+    reintentar: "Try again",
+    completo: "Test complete",
+    actividad: (n: number, total: number) => `Activity ${n} of ${total}`,
+    sinBuenas: "There are no right or wrong answers",
+    avance: "Test progress",
+    completado: "Test completed",
+    completadoTexto:
+      "We built your interest profile from your answers. Your guide (in Spanish) will now help you explore careers based on it.",
+    irGuia: "Go to your guide",
+    pregunta: "How much would you like to…",
+    item: (texto: string) => `${texto.charAt(0).toLowerCase()}${texto.slice(1)}?`,
+    calculando: "Calculating your profile…",
+    noTermino: "We couldn't finish the test. ",
+    noGuardo: "Your answer was not saved. ",
+    anterior: "Previous",
+    atajo: "Shortcut: keys 1 to 5",
+    escala: ESCALA_EN as readonly string[],
+  },
+} satisfies Textos<unknown>;
+
+// Errores propios (sin mensaje del servidor): se traducen al mostrarlos, con mensajeError().
+const SIN_CONEXION = "__sin_conexion";
+const PROBLEMA = "__problema";
 
 async function pedir<T>(url: string, init?: RequestInit): Promise<T> {
   let res: Response;
@@ -26,9 +95,12 @@ async function pedir<T>(url: string, init?: RequestInit): Promise<T> {
     throw new Error(SIN_CONEXION);
   }
   const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(json.error ?? "Ocurrió un problema. Intenta de nuevo.");
+  if (!res.ok) throw new Error(json.error ?? PROBLEMA);
   return json as T;
 }
+
+const mensajeError = (m: string, t: { sinConexion: string; problema: string }) =>
+  m === SIN_CONEXION ? t.sinConexion : m === PROBLEMA ? t.problema : m;
 
 // El id de la evaluación lo deja HU04 en sessionStorage. En el servidor no existe (undefined).
 const sinSuscripcion = () => () => {};
@@ -41,6 +113,8 @@ function leerEvaluacionId() {
 }
 
 export default function MiniTest() {
+  const idioma = useIdioma();
+  const t = T[idioma];
   const evaluacionId = useSyncExternalStore(sinSuscripcion, leerEvaluacionId, () => undefined);
   const [fase, setFase] = useState<Fase>("cargando");
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
@@ -162,18 +236,18 @@ export default function MiniTest() {
     return () => window.removeEventListener("keydown", alPresionar);
   }, [fase, responder]);
 
-  const pie = <p className="demo">Ítems: O*NET Interest Profiler (Mini-IP), U.S. Department of Labor, CC BY 4.0.</p>;
+  const pie = <p className="demo">{t.pie}</p>;
 
   if (evaluacionId === null) {
     return (
       <div className="wrap narrow">
         <StepsBar actual={4} />
         <section className="card">
-          <h1>Primero regístrate</h1>
-          <p className="sub2">No encontramos tu registro en este navegador. Empieza desde el consentimiento para obtener tu código.</p>
+          <h1>{t.registrate}</h1>
+          <p className="sub2">{t.registrateTexto}</p>
           <div className="actions">
             <Link href="/participar" className="btn btn-primary">
-              Ir al registro <Flecha />
+              {t.irRegistro} <Flecha />
             </Link>
           </div>
         </section>
@@ -186,14 +260,11 @@ export default function MiniTest() {
       <div className="wrap narrow">
         <StepsBar actual={6} />
         <section className="card">
-          <h1>Ya terminaste</h1>
-          <p className="sub2">
-            Completaste el test y la encuesta, así que tus respuestas ya no se pueden cambiar. Puedes volver a ver tu
-            resultado.
-          </p>
+          <h1>{t.terminaste}</h1>
+          <p className="sub2">{t.terminasteTexto}</p>
           <div className="actions">
             <Link href="/participar/guia" className="btn btn-primary">
-              Ver mi resultado <Flecha />
+              {t.verResultado} <Flecha />
             </Link>
           </div>
         </section>
@@ -207,10 +278,10 @@ export default function MiniTest() {
         <StepsBar actual={4} />
         <section className="card" aria-live="polite">
           {fase === "cargando" ? (
-            <p className="muted">Cargando el test…</p>
+            <p className="muted">{t.cargando}</p>
           ) : (
             <div className="callout" role="alert" style={{ background: "var(--bad-bg)", color: "var(--bad)" }}>
-              <div>{errorCarga}</div>
+              <div>{errorCarga && mensajeError(errorCarga, t)}</div>
               <button
                 type="button"
                 className="btn btn-ghost btn-sm"
@@ -221,7 +292,7 @@ export default function MiniTest() {
                   void cargar(evaluacionId);
                 }}
               >
-                Reintentar
+                {t.reintentar}
               </button>
             </div>
           )}
@@ -243,14 +314,14 @@ export default function MiniTest() {
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
           <strong className="num">
-            {terminado ? "Test completo" : `Actividad ${indice + 1} de ${items.length}`}
+            {terminado ? t.completo : t.actividad(indice + 1, items.length)}
           </strong>
-          <span className="muted small">No hay respuestas buenas ni malas</span>
+          <span className="muted small">{t.sinBuenas}</span>
         </div>
         <div
           className="progress"
           role="progressbar"
-          aria-label="Avance del test"
+          aria-label={t.avance}
           aria-valuemin={0}
           aria-valuemax={TOTAL_ITEMS}
           aria-valuenow={avance}
@@ -266,24 +337,24 @@ export default function MiniTest() {
               <path d="M5 12l5 5 9-10" />
             </svg>
           </span>
-          <h1>Test completado</h1>
+          <h1>{t.completado}</h1>
           <p className="sub2" style={{ maxWidth: "48ch" }}>
-            Con tus respuestas armamos tu perfil de intereses. Ahora tu guía te ayudará a explorar carreras a partir de él.
+            {t.completadoTexto}
           </p>
           <Link href="/participar/guia" className="btn btn-primary">
-            Ir a tu guía <Flecha />
+            {t.irGuia} <Flecha />
           </Link>
         </section>
       ) : (
         <section className="card" aria-busy={fase === "completando" || guardando !== null}>
           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            <span className="muted">¿Cuánto te gustaría…</span>
+            <span className="muted">{t.pregunta}</span>
             <h1 className="item-q" id="item-q" aria-live="polite">
-              {item.texto}?
+              {t.item(idioma === "en" ? (ITEMS_EN[item.numero] ?? item.texto) : item.texto)}
             </h1>
           </div>
           <div className="likert" role="group" aria-labelledby="item-q">
-            {ESCALA.map((etiqueta, k) => (
+            {t.escala.map((etiqueta, k) => (
               <button
                 key={etiqueta}
                 ref={k === 0 ? primerBoton : undefined}
@@ -299,17 +370,17 @@ export default function MiniTest() {
           </div>
           {fase === "completando" && !fallo && (
             <p className="muted" aria-live="polite">
-              Calculando tu perfil…
+              {t.calculando}
             </p>
           )}
           {fallo && (
             <div className="callout" role="alert" style={{ background: "var(--bad-bg)", color: "var(--bad)" }}>
               <div>
-                {fallo.tipo === "completar" ? "No pudimos terminar el test. " : "Tu respuesta no se guardó. "}
-                {fallo.mensaje}
+                {fallo.tipo === "completar" ? t.noTermino : t.noGuardo}
+                {mensajeError(fallo.mensaje, t)}
               </div>
               <button type="button" className="btn btn-ghost btn-sm" onClick={reintentar}>
-                Reintentar
+                {t.reintentar}
               </button>
             </div>
           )}
@@ -323,9 +394,9 @@ export default function MiniTest() {
                 setIndice(indice - 1);
               }}
             >
-              Anterior
+              {t.anterior}
             </button>
-            <span className="demo solo-teclado">Atajo: teclas 1 a 5</span>
+            <span className="demo solo-teclado">{t.atajo}</span>
           </div>
         </section>
       )}

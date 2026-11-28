@@ -12,6 +12,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { AvisoSoloEspanol } from "@/components/Idioma";
 import StepsBar from "@/components/StepsBar";
 import { Aviso, Flecha, useEvaluacionId } from "@/components/Participante";
 import type { Accion } from "@/lib/guia-acciones";
@@ -351,7 +352,7 @@ export default function GuiaParticipante() {
   if (carga.fase !== "listo" || !hayEstado) {
     return (
       <div className="wrap narrow">
-        <StepsBar actual={5} />
+        <StepsBar actual={5} idioma="es" />
         <section className="card" aria-live="polite">
           {carga.fase === "error" ? (
             <div className="callout" role="alert" style={{ background: "var(--bad-bg)", color: "var(--bad)" }}>
@@ -390,7 +391,8 @@ export default function GuiaParticipante() {
 
         <section ref={stageRef} className="gu-stage" aria-label="Fase actual">
           <div className="gu-flujo">
-            <StepsBar actual={5} />
+            <StepsBar actual={5} idioma="es" />
+            <AvisoSoloEspanol />
           </div>
           <div className="gu-barra-fases">
             <button

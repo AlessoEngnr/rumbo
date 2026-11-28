@@ -31,7 +31,7 @@ export const listaNombres = (ds: readonly Dimension[]) =>
 export function Aviso({ titulo, texto, href, accion }: { titulo: string; texto: string; href: string; accion: string }) {
   return (
     <div className="wrap narrow">
-      <StepsBar actual={5} />
+      <StepsBar actual={5} idioma="es" />
       <section className="card">
         <h1>{titulo}</h1>
         <p className="sub2">{texto}</p>

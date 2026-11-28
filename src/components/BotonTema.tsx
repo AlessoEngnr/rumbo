@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { useIdioma } from "./Idioma";
 
 // Botón de modo claro / oscuro (esquina de la barra superior).
 // El tema elegido se guarda en localStorage y se aplica con data-theme en <html>;
@@ -43,7 +44,11 @@ export default function BotonTema() {
   // En el servidor no se conoce el tema: null y el botón se pinta sin ícono hasta hidratar.
   const tema = useSyncExternalStore(suscribir, leerTema, () => null);
   const siguiente: Tema = tema === "dark" ? "light" : "dark";
-  const etiqueta = siguiente === "dark" ? "Cambiar a modo oscuro" : "Cambiar a modo claro";
+  const en = useIdioma() === "en";
+  const etiqueta =
+    siguiente === "dark"
+      ? en ? "Switch to dark mode" : "Cambiar a modo oscuro"
+      : en ? "Switch to light mode" : "Cambiar a modo claro";
 
   return (
     <button
