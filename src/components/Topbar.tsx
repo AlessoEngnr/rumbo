@@ -1,6 +1,7 @@
 import Link from "next/link";
+import BotonTema from "./BotonTema";
 
-/** Barra superior con el logo (brújula) y la marca. */
+/** Barra superior con el logo (brújula), la marca y el botón de modo claro / oscuro. */
 export default function Topbar() {
   return (
     <header className="topbar">
@@ -12,6 +13,7 @@ export default function Topbar() {
           </svg>
           Rumbo
         </Link>
+        <BotonTema />
       </div>
     </header>
   );

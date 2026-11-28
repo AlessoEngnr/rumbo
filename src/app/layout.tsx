@@ -23,6 +23,10 @@ const body = localFont({
   fallback: ["Segoe UI", "system-ui", "sans-serif"],
 });
 
+// Aplica el tema guardado (BotonTema.tsx, clave "rumbo.tema") antes de pintar, para que no parpadee.
+const SCRIPT_TEMA =
+  'try{var t=localStorage.getItem("rumbo.tema");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}';
+
 export const metadata: Metadata = {
   title: "Rumbo",
   description: "Orientación vocacional con IA para estudiantes de La Libertad.",
@@ -30,7 +34,11 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="es" className={`${display.variable} ${body.variable}`}>
+    // suppressHydrationWarning: SCRIPT_TEMA pone data-theme en <html> antes de que React hidrate.
+    <html lang="es" className={`${display.variable} ${body.variable}`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: SCRIPT_TEMA }} />
+      </head>
       <body>
         <Topbar />
         <main>{children}</main>
